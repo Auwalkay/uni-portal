@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { 
-    Calendar, ShieldCheck, ShieldAlert, Printer, Download,
+    Calendar, ShieldCheck, ShieldAlert, Download,
     CheckCircle2, XCircle, FileText, User, Lock, QrCode
 } from 'lucide-vue-next';
 import { format } from 'date-fns';
@@ -48,10 +48,6 @@ const props = defineProps<Props>();
 
 const switchSemester = (semesterId: string) => {
     router.get(route('student.docket.index'), { semester_id: semesterId }, { preserveScroll: true, replace: true });
-};
-
-const printDocket = () => {
-    window.print();
 };
 
 const downloadPdfCard = () => {
@@ -110,21 +106,11 @@ const downloadPdfCard = () => {
 
                         <Button 
                             v-if="clearance.is_cleared" 
-                            variant="outline"
-                            class="border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 font-semibold gap-2"
+                            class="bg-[#000a29] hover:bg-[#000a29]/90 text-white shadow-sm font-semibold gap-2"
                             @click="downloadPdfCard"
                         >
                             <Download class="w-4 h-4" />
                             <span>Download PDF</span>
-                        </Button>
-
-                        <Button 
-                            v-if="clearance.is_cleared" 
-                            class="bg-[#000a29] hover:bg-[#000a29]/90 text-white shadow-sm font-semibold gap-2"
-                            @click="printDocket"
-                        >
-                            <Printer class="w-4 h-4" />
-                            <span>Print Exam Docket</span>
                         </Button>
                     </div>
                 </div>

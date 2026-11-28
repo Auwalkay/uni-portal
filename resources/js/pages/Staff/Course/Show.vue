@@ -71,6 +71,7 @@ const props = defineProps<{
         unregistered: number;
         errors: Array<{ row: number; matric: string; reason: string }>;
     } | null;
+    canUploadStudents?: boolean;
 }>();
 
 const activeTab = ref<'students' | 'attendance'>('students');
@@ -450,6 +451,7 @@ const avgAttendanceRate = computed(() => {
                             </Button>
                         </a>
                         <Button
+                            v-if="canUploadStudents"
                             size="sm"
                             class="w-full sm:w-auto h-9 bg-slate-900 hover:bg-slate-800 text-white dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 gap-1.5 text-xs font-bold rounded-xl shadow-xs justify-center cursor-pointer"
                             @click="showUploadModal = true"
@@ -1078,7 +1080,7 @@ const avgAttendanceRate = computed(() => {
         </div>
 
         <!-- 5. Upload Students Dialog Modal -->
-        <Dialog v-model:open="showUploadModal">
+        <Dialog v-if="canUploadStudents" v-model:open="showUploadModal">
             <DialogContent class="w-[calc(100vw-1.5rem)] max-w-[560px] p-4 sm:p-6 max-h-[90vh] overflow-y-auto rounded-2xl">
                 <DialogHeader>
                     <DialogTitle class="flex items-center gap-2 text-base sm:text-lg">

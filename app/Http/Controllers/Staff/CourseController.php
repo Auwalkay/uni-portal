@@ -315,12 +315,22 @@ class CourseController extends Controller
             'attendanceHistory' => $attendanceHistory,
             'importSummary' => fn () => session('import_summary'),
             'attendanceSummary' => fn () => session('attendance_summary'),
+            'canUploadStudents' => $this->canUploadCourseStudents($user),
         ]);
+    }
+
+    protected function canUploadCourseStudents($user): bool
+    {
+        return $user->can('manage_student_registrations') || $user->hasRole(['admin', 'super_admin']);
     }
 
     public function uploadStudents(Request $request, Course $course)
     {
         $user = auth()->user();
+        if (! $this->canUploadCourseStudents($user)) {
+            abort(403, 'Unauthorized to upload students to this course.');
+        }
+
         $this->authorizeCourseAccess($course, $user);
 
         $request->validate([
@@ -358,6 +368,10 @@ class CourseController extends Controller
     public function downloadStudentTemplate(Course $course)
     {
         $user = auth()->user();
+        if (! $this->canUploadCourseStudents($user)) {
+            abort(403, 'Unauthorized to download student upload template.');
+        }
+
         $this->authorizeCourseAccess($course, $user);
 
         $headers = ['matriculation_number', 'student_name'];
