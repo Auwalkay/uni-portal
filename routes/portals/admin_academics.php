@@ -128,8 +128,10 @@ Route::middleware(['permission:view_results'])->prefix('teaching')->name('teachi
     Route::post('/courses-self-allocation', [SelfCourseAllocationController::class, 'store'])->name('courses.self_allocation.store');
     Route::delete('/courses-self-allocation/{id}', [SelfCourseAllocationController::class, 'cancel'])->name('courses.self_allocation.cancel');
     Route::get('/courses/{course}', [CourseController::class, 'show'])->name('courses.show');
-    Route::post('/courses/{course}/students/upload', [CourseController::class, 'uploadStudents'])->name('courses.students.upload');
-    Route::get('/courses/{course}/students/template', [CourseController::class, 'downloadStudentTemplate'])->name('courses.students.template');
+    Route::middleware(['permission:manage_student_registrations'])->group(function () {
+        Route::post('/courses/{course}/students/upload', [CourseController::class, 'uploadStudents'])->name('courses.students.upload');
+        Route::get('/courses/{course}/students/template', [CourseController::class, 'downloadStudentTemplate'])->name('courses.students.template');
+    });
     Route::get('/courses/{course}/students/export', [CourseController::class, 'exportStudents'])->name('courses.students.export');
     Route::get('/courses/{course}/attendance/template', [CourseController::class, 'downloadAttendanceTemplate'])->name('courses.attendance.template');
     Route::post('/courses/{course}/attendance/upload', [CourseController::class, 'uploadAttendance'])->name('courses.attendance.upload');
