@@ -356,7 +356,9 @@ class ExamScheduleController extends Controller
         $validated['is_published'] = false;
         $validated['docket_printing_enabled'] = true;
 
-        Exam::create($validated);
+        $exam = Exam::create($validated);
+
+        \Illuminate\Support\Facades\Cache::forget('open_docket_exams_list');
 
         return back()->with('success', 'Examination exercise created successfully.');
     }
@@ -404,6 +406,7 @@ class ExamScheduleController extends Controller
         $anyPublished = Exam::where('is_published', true)->exists();
         \App\Models\SystemSetting::set('publish_exam_timetable', $anyPublished ? '1' : '0');
         AcademicCacheService::clearAll();
+        \Illuminate\Support\Facades\Cache::forget('open_docket_exams_list');
 
         $msg = $exam->is_published ? 'Examination exercise published.' : 'Examination exercise un-published.';
 
@@ -417,6 +420,8 @@ class ExamScheduleController extends Controller
         }
 
         $exam->update(['docket_printing_enabled' => ! $exam->docket_printing_enabled]);
+
+        \Illuminate\Support\Facades\Cache::forget('open_docket_exams_list');
 
         $msg = $exam->docket_printing_enabled ? 'Docket printing enabled.' : 'Docket printing disabled.';
 
@@ -778,13 +783,14 @@ class ExamScheduleController extends Controller
         }
 
         $request->validate([
-            'session_id' => 'required|exists:academic_sessions,id',
-            'semester_id' => 'required|exists:semesters,id',
+            'exam_id' => 'required|exists:exams,id',
             'file' => 'required|file|mimes:csv,xls,xlsx',
         ]);
 
+        $exam = Exam::findOrFail($request->exam_id);
+
         try {
-            $importer = new \App\Imports\ExamScheduleImport($request->session_id, $request->semester_id);
+            $importer = new \App\Imports\ExamScheduleImport($exam->session_id, $exam->semester_id, $exam->id);
             $stats = $importer->process($request->file('file')->getRealPath());
 
             $msg = "Bulk Exam Import Complete: {$stats['created']} exams scheduled, {$stats['updated']} updated, {$stats['invigilators_assigned']} invigilator assignments created.";

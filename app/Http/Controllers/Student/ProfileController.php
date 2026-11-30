@@ -198,6 +198,31 @@ class ProfileController extends Controller
             }
         }
 
+        $showExamDocketNotification = false;
+        $examDocketMessage = '';
+        if ($student && $resolvedSession) {
+            $openDocketExams = Cache::remember('open_docket_exams_list', 300, function () {
+                return \App\Models\Exam::select(['id', 'title', 'session_id', 'semester_id'])
+                    ->where('docket_printing_enabled', true)
+                    ->latest('updated_at')
+                    ->get();
+            });
+
+            $openDocketExam = $openDocketExams->first(function ($e) use ($resolvedSession, $resolvedSemester) {
+                if ($e->session_id !== $resolvedSession->id) {
+                    return false;
+                }
+
+                return ! $resolvedSemester || $e->semester_id === $resolvedSemester->id;
+            });
+
+            if ($openDocketExam) {
+                $showExamDocketNotification = true;
+                $semLabel = $resolvedSemester?->name ? " ({$resolvedSemester->name})" : '';
+                $examDocketMessage = "Your examination docket for {$openDocketExam->title}{$semLabel} is now open for download. Please download your official exam permit before the examination.";
+            }
+        }
+
         // Postgraduate Specific Candidacy & Research Project Dossier
         $pgDossier = null;
         if ($isPg && $student) {
@@ -287,6 +312,8 @@ class ProfileController extends Controller
             'isRegistrationActive' => $isRegistrationActive,
             'showHostelNotification' => $showHostelNotification,
             'hostelNotificationMessage' => $hostelNotificationMessage,
+            'showExamDocketNotification' => $showExamDocketNotification,
+            'examDocketMessage' => $examDocketMessage,
             'pendingSession' => $pendingSessionName,
             'announcements' => $announcements,
             'stats' => [
