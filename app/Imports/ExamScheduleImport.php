@@ -14,6 +14,7 @@ class ExamScheduleImport
 {
     protected $sessionId;
     protected $semesterId;
+    protected $examId;
     protected $stats = [
         'created' => 0,
         'updated' => 0,
@@ -22,10 +23,11 @@ class ExamScheduleImport
         'errors' => [],
     ];
 
-    public function __construct($sessionId, $semesterId)
+    public function __construct($sessionId, $semesterId, $examId = null)
     {
         $this->sessionId = $sessionId;
         $this->semesterId = $semesterId;
+        $this->examId = $examId ?: null;
     }
 
     public function process($filePath)
@@ -148,6 +150,7 @@ class ExamScheduleImport
                     'exam_date' => $parsedDate,
                 ],
                 [
+                    'exam_id' => $this->examId,
                     'reference_id' => 'EXM-' . strtoupper(substr(uniqid(), -6)),
                     'department_id' => $course->department_id,
                     'level' => $course->level,

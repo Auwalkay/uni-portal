@@ -16,7 +16,7 @@ import {
     Upload, Download, Users
 } from 'lucide-vue-next';
 import { format } from 'date-fns';
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import Swal from 'sweetalert2';
 
 interface Props {
@@ -161,19 +161,44 @@ const isImportModalOpen = ref(false);
 const importForm = useForm({
     session_id: '',
     semester_id: '',
+    exam_id: '',
     file: null as File | null,
 });
 
+const importExerciseOptions = computed(() => {
+    return (props.exams || []).map((ex: any) => ({
+        value: ex.id,
+        label: `${ex.title}${ex.session?.name ? ` (${ex.session.name}${ex.semester?.name ? ` - ${ex.semester.name}` : ''})` : ''}`,
+    }));
+});
+
+const selectedImportExercise = computed(() => {
+    return (props.exams || []).find((ex: any) => ex.id === importForm.exam_id) || null;
+});
+
+watch(() => importForm.exam_id, (newExamId) => {
+    const ex = (props.exams || []).find((e: any) => e.id === newExamId);
+    importForm.session_id = ex?.session_id || '';
+    importForm.semester_id = ex?.semester_id || '';
+});
+
 const openImportModal = () => {
-    importForm.session_id = filterSessionId.value || props.sessions?.[0]?.id || '';
-    importForm.semester_id = filterSemesterId.value || props.semesters?.[0]?.id || '';
+    const firstMatch = (props.exams || []).find(
+        (ex: any) =>
+            (!filterSessionId.value || ex.session_id === filterSessionId.value) &&
+            (!filterSemesterId.value || ex.semester_id === filterSemesterId.value)
+    ) || props.exams?.[0] || null;
+
+    importForm.exam_id = firstMatch?.id || '';
+    importForm.session_id = firstMatch?.session_id || '';
+    importForm.semester_id = firstMatch?.semester_id || '';
     importForm.file = null;
     isImportModalOpen.value = true;
 };
 
 const submitImport = () => {
-    if (!importForm.session_id || !importForm.semester_id || !importForm.file) {
-        Swal.fire({ icon: 'warning', title: 'Missing Data', text: 'Please select session, semester, and a schedule file.' });
+    if (!importForm.exam_id || !importForm.file) {
+        Swal.fire({ icon: 'warning', title: 'Missing Data', text: 'Please select an examination exercise and a schedule file.' });
         return;
     }
     importForm.post(route('admin.exams.import'), {
@@ -509,29 +534,37 @@ const breadcrumbs = [
                 </DialogHeader>
 
                 <form @submit.prevent="submitImport" class="space-y-4 pt-2">
+                    <div class="space-y-1.5">
+                        <Label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Examination Exercise *</Label>
+                        <SearchableSelect
+                            v-model="importForm.exam_id"
+                            :items="importExerciseOptions"
+                            placeholder="Select Examination Exercise..."
+                            search-placeholder="Search exercise..."
+                            trigger-class="h-9 text-xs rounded-lg border-slate-200 dark:border-slate-800"
+                        />
+                        <p v-if="importForm.errors.exam_id" class="text-red-500 text-[11px]">{{ importForm.errors.exam_id }}</p>
+                    </div>
+
                     <div class="grid grid-cols-2 gap-3">
                         <div class="space-y-1.5">
-                            <Label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Session *</Label>
-                            <SearchableSelect
-                                v-model="importForm.session_id"
-                                :items="sessionModalOptions"
-                                placeholder="Select Session"
-                                search-placeholder="Search session..."
-                                trigger-class="h-9 text-xs rounded-lg border-slate-200 dark:border-slate-800"
+                            <Label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Session</Label>
+                            <Input
+                                :model-value="selectedImportExercise?.session?.name || 'Auto-filled from exercise'"
+                                readonly
+                                disabled
+                                class="h-9 text-xs rounded-lg bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 cursor-not-allowed"
                             />
-                            <p v-if="importForm.errors.session_id" class="text-red-500 text-[11px]">{{ importForm.errors.session_id }}</p>
                         </div>
 
                         <div class="space-y-1.5">
-                            <Label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Semester *</Label>
-                            <SearchableSelect
-                                v-model="importForm.semester_id"
-                                :items="exerciseSemesterOptions"
-                                placeholder="Select Semester"
-                                search-placeholder="Search semester..."
-                                trigger-class="h-9 text-xs rounded-lg border-slate-200 dark:border-slate-800"
+                            <Label class="text-xs font-semibold text-slate-500 dark:text-slate-400">Semester</Label>
+                            <Input
+                                :model-value="selectedImportExercise?.semester?.name || 'Auto-filled from exercise'"
+                                readonly
+                                disabled
+                                class="h-9 text-xs rounded-lg bg-slate-100 dark:bg-slate-800/70 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 cursor-not-allowed"
                             />
-                            <p v-if="importForm.errors.semester_id" class="text-red-500 text-[11px]">{{ importForm.errors.semester_id }}</p>
                         </div>
                     </div>
 

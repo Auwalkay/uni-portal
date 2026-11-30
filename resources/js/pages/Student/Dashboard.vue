@@ -60,6 +60,8 @@ const props = defineProps<{
     isRegistrationActive?: boolean;
     showHostelNotification?: boolean;
     hostelNotificationMessage?: string;
+    showExamDocketNotification?: boolean;
+    examDocketMessage?: string;
     stats?: {
         cgpa: string;
         totalUnits: number;
@@ -166,6 +168,22 @@ const greeting = () => {
 
     <StudentLayout :breadcrumbs="breadcrumbs">
         <div class="flex-1 space-y-6 p-6">
+            <!-- Exam Docket Open Notice -->
+            <div v-if="showExamDocketNotification" class="rounded-xl border border-indigo-200 bg-indigo-50 p-4 shadow-sm flex items-start gap-4 text-indigo-950 dark:border-indigo-500/30 dark:bg-indigo-950/40 dark:text-indigo-100">
+                <div class="rounded-full bg-indigo-100 dark:bg-indigo-900/60 p-2">
+                    <FileText class="h-6 w-6 text-indigo-600 dark:text-indigo-300" />
+                </div>
+                <div class="flex-1">
+                    <h3 class="font-semibold">Examination Docket Open for Download</h3>
+                    <p class="mt-1 text-sm text-indigo-800 dark:text-indigo-200">
+                        {{ examDocketMessage }}
+                    </p>
+                    <Link :href="route('student.exam_docket.index')" class="mt-3 inline-flex items-center text-sm font-semibold text-indigo-700 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-100 underline underline-offset-4">
+                        Download Exam Docket &rarr;
+                    </Link>
+                </div>
+            </div>
+
             <!-- ========================================== -->
             <!-- POSTGRADUATE SCHOLAR DASHBOARD EXPERIENCE -->
             <!-- ========================================== -->
