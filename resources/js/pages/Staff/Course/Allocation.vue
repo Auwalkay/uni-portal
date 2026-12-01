@@ -89,7 +89,7 @@ const breadcrumbs: BreadcrumbItem[] = [
 
 const search = ref(props.filters.search || '');
 const selectedLevel = ref(props.filters.level || 'all');
-const selectedDepartment = ref(props.filters.department_id || props.department?.id || 'all');
+const selectedDepartment = ref(props.filters.department_id || 'all');
 
 const departmentOptions = computed(() => [
     { value: 'all', label: 'All Departments' },
@@ -103,7 +103,7 @@ const updateFilters = debounce(() => {
     router.get(route('admin.teaching.courses.self_allocation'), {
         search: search.value || undefined,
         level: selectedLevel.value === 'all' ? undefined : selectedLevel.value,
-        department_id: selectedDepartment.value === 'all' ? undefined : selectedDepartment.value,
+        department_id: selectedDepartment.value || 'all',
     }, { preserveState: true, replace: true });
 }, 300);
 

@@ -579,14 +579,20 @@ class ProfileController extends Controller
                 ],
                 'faculty_name' => $student->faculty?->name ?? $student->program?->department?->faculty?->name ?? 'N/A',
                 'programme_name' => $student->program?->name ?? 'N/A',
-                'session_name' => $student->admittedSession?->name ?? \App\Models\Session::current()->name ?? '2025/2026',
+                'session_name' => $student->admittedSession?->name
+                    ?? ($student->program ? \App\Models\Session::currentForProgram($student->program)?->name : null)
+                    ?? ($student->isPostgraduate() ? \App\Models\Session::currentForStream('PG')?->name : null)
+                    ?? \App\Models\Session::current()?->name
+                    ?? '2025/2026',
                 'fees' => $feesData,
             ];
         } else {
             $applicant->load(['user', 'programme.department.faculty', 'state', 'lga', 'scholarship']);
 
-            // For applicants, we use their first program choice and current session fees
-            $currentSession = \App\Models\Session::current();
+            // For applicants, resolve the stream-specific active session (PG vs UG)
+            $currentSession = ($applicant->programme ? \App\Models\Session::currentForProgram($applicant->programme) : null)
+                ?? ($applicant->isPostgraduate() ? \App\Models\Session::currentForStream('PG') : null)
+                ?? \App\Models\Session::current();
             $feesData = $this->calculateEstimatedFeesForApplicant($applicant, $currentSession);
 
             $data = [

@@ -1,13 +1,15 @@
 <!DOCTYPE html>
 <html>
+
 <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
     <title>SPGS Provisional Admission Letter</title>
     <style>
         @page {
             margin: 1.1cm 1.4cm;
         }
+
         body {
             font-family: 'DejaVu Sans', sans-serif;
             color: #1e293b;
@@ -17,6 +19,7 @@
             background: #fff;
             font-size: 10.5px;
         }
+
         .watermark {
             position: fixed;
             top: 52%;
@@ -26,6 +29,7 @@
             z-index: -1000;
             width: 360px;
         }
+
         .uni-title {
             text-align: center;
             color: #dc2626;
@@ -35,6 +39,7 @@
             margin: 0;
             text-transform: uppercase;
         }
+
         .spgs-title {
             text-align: center;
             color: #0284c7;
@@ -44,70 +49,86 @@
             margin: 2px 0 8px 0;
             text-transform: uppercase;
         }
+
         .header-grid {
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 6px;
         }
+
         .header-grid td {
             vertical-align: top;
             font-size: 8.5px;
             line-height: 1.3;
         }
+
         .header-left {
             width: 39%;
             text-align: left;
         }
+
         .header-center {
             width: 22%;
             text-align: center;
             vertical-align: middle !important;
         }
+
         .header-right {
             width: 39%;
             text-align: left;
             padding-left: 8px;
         }
+
         .logo {
             width: 68px;
             height: auto;
         }
+
         .officer-line {
             margin-bottom: 4px;
         }
+
         .officer-role {
             font-weight: 700;
             color: #0f172a;
         }
+
         .officer-email {
             color: #1d4ed8;
             font-size: 8px;
         }
+
         .divider {
             border-top: 2px solid #2563eb;
             margin: 4px 0 10px 0;
         }
+
         .ref-row {
             width: 100%;
             border-collapse: collapse;
             margin-bottom: 10px;
             font-size: 10px;
         }
+
         .ref-row td {
             vertical-align: top;
         }
+
         .ref-left {
             text-align: left;
             font-weight: 600;
         }
+
         .ref-right {
             text-align: right;
             font-weight: 600;
         }
+
         .salutation {
             margin: 6px 0 10px 0;
             font-size: 10.5px;
         }
+
         .offer-heading {
             text-align: center;
             font-size: 13.5px;
@@ -117,6 +138,7 @@
             margin: 4px 0 6px 0;
             color: #0f172a;
         }
+
         .programme-heading {
             text-align: center;
             font-size: 11px;
@@ -125,73 +147,88 @@
             margin: 0 0 12px 0;
             color: #0f172a;
         }
+
         .content p {
             margin: 0 0 9px 0;
             text-align: justify;
         }
+
         .section-title {
             font-weight: 700;
             margin: 10px 0 5px 0;
             color: #0f172a;
         }
+
         .details-list {
             margin: 0 0 10px 18px;
             line-height: 1.5;
         }
+
         .details-list div {
             margin-bottom: 2px;
         }
+
         .conditions-list {
             margin: 4px 0 10px 0;
             padding-left: 18px;
         }
+
         .conditions-list li {
             margin-bottom: 5px;
             text-align: justify;
         }
+
         .footer {
             margin-top: 16px;
             width: 100%;
             display: table;
         }
+
         .signature-box {
             display: table-cell;
             width: 65%;
             vertical-align: bottom;
         }
+
         .signature-img {
             width: 105px;
             height: auto;
             margin-bottom: 2px;
         }
+
         .signature-line {
             border-bottom: 1px solid #334155;
             width: 160px;
             height: 24px;
             margin-bottom: 4px;
         }
+
         .signatory-role {
             font-weight: 700;
             font-size: 10.5px;
             text-transform: uppercase;
             color: #0f172a;
         }
+
         .signatory-unit {
             font-size: 10px;
             color: #334155;
         }
+
         .qr-box {
             display: table-cell;
             width: 35%;
             text-align: right;
             vertical-align: bottom;
         }
+
         .qr-box img {
             width: 72px;
             height: 72px;
             display: block;
             margin-left: auto;
         }
+
         .qr-box .scan-text {
             display: block;
             font-size: 7.5px;
@@ -202,6 +239,7 @@
         }
     </style>
 </head>
+
 <body>
     @php
         $logoPath = public_path('miu-logo.png');
@@ -309,29 +347,41 @@
             <div class="section-title">Conditions of Admission</div>
             <p>This offer is subject to the fulfilment of the following conditions:</p>
             <ol class="conditions-list">
-                <li>Verification of original academic credentials, including Master&rsquo;s Degree certificate (minimum CGPA of 3.5), academic transcripts, NYSC Discharge/Exemption Certificate and other relevant documents.</li>
-                <li>Payment of the non-refundable application fee and all prescribed tuition and other applicable fees within the stipulated deadline.</li>
-                <li>Prior to the commencement of the documentation process, candidates are required to complete all outstanding personal and academic information on the University&rsquo;s admission portal and ensure that all application fees have been duly paid.</li>
-                <li>Submission and approval of a research synopsis and assignment of supervisor(s) by the School of Postgraduate Studies.</li>
-                <li>Satisfactory medical fitness and compliance with the University&rsquo;s academic regulations and institutional policies.</li>
-                <li>Confirmation of the authenticity of all information and documents submitted. The University reserves the right to withdraw this offer where any information is found to be false or admission requirements remain unfulfilled.</li>
+                <li>Verification of original academic credentials, including Master&rsquo;s Degree certificate (minimum CGPA
+                    of 3.5), academic transcripts, NYSC Discharge/Exemption Certificate and other relevant documents.</li>
+                <li>Payment of the non-refundable application fee and all prescribed tuition and other applicable fees
+                    within the stipulated deadline.</li>
+                <li>Prior to the commencement of the documentation process, candidates are required to complete all
+                    outstanding personal and academic information on the University&rsquo;s admission portal and ensure that
+                    all application fees have been duly paid.</li>
+                <li>Submission and approval of a research synopsis and assignment of supervisor(s) by the School of
+                    Postgraduate Studies.</li>
+                <li>Satisfactory medical fitness and compliance with the University&rsquo;s academic regulations and
+                    institutional policies.</li>
+                <li>Confirmation of the authenticity of all information and documents submitted. The University reserves the
+                    right to withdraw this offer where any information is found to be false or admission requirements remain
+                    unfulfilled.</li>
             </ol>
 
             <p>
-                You are required to report to the School of Postgraduate Studies, Mewar International University, Masaka Campus,
+                You are required to report to the School of Postgraduate Studies, Mewar International University, Masaka
+                Campus,
                 for credential screening, registration and orientation in accordance with the approved Academic Calendar.
-                Please bring this letter, your original credentials, four (4) recent passport photographs and evidence of payment of the acceptance fee.
+                Please bring this letter, your original credentials, four (4) recent passport photographs and evidence of
+                payment of the acceptance fee.
             </p>
             <p>
-                On behalf of the Vice-Chancellor, Management and Senate of the University, I congratulate you on this academic achievement
-                and warmly welcome you to the postgraduate research community. We look forward to your meaningful contribution to
+                On behalf of the Vice-Chancellor, Management and Senate of the University, I congratulate you on this
+                academic achievement
+                and warmly welcome you to the postgraduate research community. We look forward to your meaningful
+                contribution to
                 scholarship, research and knowledge advancement.
             </p>
 
         @elseif($tier === 'pgd')
             <p>
                 I am pleased to inform you that you have been offered <strong>Provisional Admission</strong> into the
-                Postgraduate Diploma (PGD) Programme of Mewar International University, Masaka, under the School of
+                Postgraduate Diploma (PGD) Programme of Mewar International University, under the School of
                 Postgraduate Studies for the {{ $session_name }} Academic Session.
             </p>
 
@@ -345,26 +395,36 @@
             <div class="section-title" style="text-transform: uppercase;">Conditions of Admission</div>
             <p>This offer is subject to the fulfilment of the following conditions:</p>
             <ol class="conditions-list">
-                <li>Verification of original academic credentials, including Bachelor&rsquo;s Degree or Higher National Diploma (HND) certificate, academic transcripts, NYSC Discharge/Exemption Certificate and other relevant documents.</li>
-                <li>Payment of the non-refundable application fee and all prescribed tuition and other applicable fees within the stipulated deadline.</li>
-                <li>Satisfactory medical fitness and compliance with the University&rsquo;s academic regulations and institutional policies.</li>
-                <li>Verification of the authenticity of all submitted information and documents. The University reserves the right to withdraw this offer in the event of false information or failure to satisfy the admission requirements.</li>
+                <li>Verification of original academic credentials, including Bachelor&rsquo;s Degree or Higher National
+                    Diploma (HND) certificate, academic transcripts, NYSC Discharge/Exemption Certificate and other relevant
+                    documents.</li>
+                <li>Payment of the non-refundable application fee and all prescribed tuition and other applicable fees
+                    within the stipulated deadline.</li>
+                <li>Satisfactory medical fitness and compliance with the University&rsquo;s academic regulations and
+                    institutional policies.</li>
+                <li>Verification of the authenticity of all submitted information and documents. The University reserves the
+                    right to withdraw this offer in the event of false information or failure to satisfy the admission
+                    requirements.</li>
             </ol>
 
             <p>
-                You are required to report to the School of Postgraduate Studies, Mewar International University, Masaka Campus,
+                You are required to report to the School of Postgraduate Studies, Mewar International University, Masaka
+                Campus,
                 for credential screening, registration and orientation in accordance with the approved Academic Calendar.
-                Please present this letter, your original credentials, four (4) recent passport photographs and evidence of payment of the acceptance fee.
+                Please present this letter, your original credentials, four (4) recent passport photographs and evidence of
+                payment of the acceptance fee.
             </p>
             <p>
-                On behalf of the Vice-Chancellor, Management and Senate, I congratulate you on your admission and warmly welcome you
-                to the postgraduate community. We look forward to your successful academic engagement at Mewar International University.
+                On behalf of the Vice-Chancellor, Management and Senate, I congratulate you on your admission and warmly
+                welcome you
+                to the postgraduate community. We look forward to your successful academic engagement at Mewar International
+                University.
             </p>
 
         @else
             <p>
                 I am pleased to inform you that you have been offered <strong>Provisional Admission</strong> into the
-                {{ $degreeLabel }} Programme of Mewar International University, Masaka, through the School of Postgraduate
+                {{ $degreeLabel }} Programme of Mewar International University, through the School of Postgraduate
                 Studies for the {{ $session_name }} Academic Session.
             </p>
 
@@ -378,21 +438,32 @@
             <div class="section-title">Conditions of Admission</div>
             <p>This offer is subject to the fulfilment of the following conditions:</p>
             <ol class="conditions-list">
-                <li>Verification of original academic credentials, including Bachelor&rsquo;s Degree certificate, academic transcripts (minimum CGPA of 3.00), NYSC Discharge/Exemption Certificate and other relevant documents.</li>
+                <li>Verification of original academic credentials, including Bachelor&rsquo;s Degree certificate, academic
+                    transcripts (minimum CGPA of 3.00), NYSC Discharge/Exemption Certificate and other relevant documents.
+                </li>
                 <li>Payment of the non-refundable prescribed tuition and application fees within the stipulated period.</li>
-                <li>Prior to the commencement of the documentation process, candidates are required to complete all outstanding personal and academic information on the University&rsquo;s admission portal and ensure that all application fees have been duly paid.</li>
-                <li>Satisfactory medical fitness and compliance with the University&rsquo;s academic regulations and institutional policies.</li>
-                <li>Confirmation that all information and documents submitted in support of your application are authentic. The University reserves the right to withdraw this offer in the event of false information or failure to satisfy the admission requirements.</li>
+                <li>Prior to the commencement of the documentation process, candidates are required to complete all
+                    outstanding personal and academic information on the University&rsquo;s admission portal and ensure that
+                    all application fees have been duly paid.</li>
+                <li>Satisfactory medical fitness and compliance with the University&rsquo;s academic regulations and
+                    institutional policies.</li>
+                <li>Confirmation that all information and documents submitted in support of your application are authentic.
+                    The University reserves the right to withdraw this offer in the event of false information or failure to
+                    satisfy the admission requirements.</li>
             </ol>
 
             <p>
-                You are required to report to the School of Postgraduate Studies, Mewar International University, Masaka Campus,
+                You are required to report to the School of Postgraduate Studies, Mewar International University, Masaka
+                Campus,
                 for credential screening, registration and orientation in accordance with the approved Academic Calendar.
-                Please come along with this letter, original credentials, four (4) recent passport photographs and evidence of payment of the application fee.
+                Please come along with this letter, original credentials, four (4) recent passport photographs and evidence
+                of payment of the application fee.
             </p>
             <p>
-                On behalf of the Vice-Chancellor, Management and Senate of the University, I congratulate you on this achievement
-                and warmly welcome you to the postgraduate community. We look forward to supporting your academic advancement
+                On behalf of the Vice-Chancellor, Management and Senate of the University, I congratulate you on this
+                achievement
+                and warmly welcome you to the postgraduate community. We look forward to supporting your academic
+                advancement
                 through excellence in teaching, research and character development.
             </p>
         @endif
@@ -411,9 +482,11 @@
             <div class="signatory-unit">School of Postgraduate Studies</div>
         </div>
         <div class="qr-box">
-            <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={{ urlencode(route('verify.admission', encrypt($applicant->id ?? 'unknown'))) }}" alt="Verification QR">
+            <img src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data={{ urlencode(route('verify.admission', encrypt($applicant->id ?? 'unknown'))) }}"
+                alt="Verification QR">
             <span class="scan-text">Scan to Verify Admission</span>
         </div>
     </div>
 </body>
+
 </html>

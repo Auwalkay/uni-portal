@@ -246,7 +246,9 @@ class PostgraduateAdmissionController extends Controller
         $filePath = "admission_letters/{$applicant->user_id}.pdf";
 
         $applicant->load(['user', 'programme.department.faculty', 'state', 'lga', 'scholarship']);
-        $currentSession = \App\Models\Session::current();
+        $currentSession = ($applicant->programme ? \App\Models\Session::currentForProgram($applicant->programme) : null)
+            ?? \App\Models\Session::currentForStream('PG')
+            ?? \App\Models\Session::current();
 
         $feesData = $this->calculateEstimatedFeesForApplicant($applicant, $currentSession);
         $letterService = app(\App\Services\AdmissionLetterService::class);
