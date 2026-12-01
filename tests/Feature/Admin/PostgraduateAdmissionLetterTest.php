@@ -95,13 +95,13 @@ class PostgraduateAdmissionLetterTest extends TestCase
             'status' => 'admitted',
         ]);
 
-        $pgdHtml = view('documents.pg_admission_letter', [
+        $pgdHtml = preg_replace('/\s+/', ' ', view('documents.pg_admission_letter', [
             'applicant' => $applicant,
             'programme_name' => $pgdProg->name,
             'session_name' => '2026/2027',
             'pg_tier' => 'pgd',
             'degree_label' => 'Postgraduate Diploma (PGD)',
-        ])->render();
+        ])->render());
 
         $this->assertStringContainsString('SCHOOL OF POSTGRADUATE STUDIES', strtoupper($pgdHtml));
         $this->assertStringContainsString('Two (2) Semesters (One Academic Session).', $pgdHtml);
@@ -109,25 +109,25 @@ class PostgraduateAdmissionLetterTest extends TestCase
         $this->assertStringContainsString('Scan to Verify Admission', $pgdHtml);
         $this->assertStringNotContainsString('Financial Information', $pgdHtml);
 
-        $mastersHtml = view('documents.pg_admission_letter', [
+        $mastersHtml = preg_replace('/\s+/', ' ', view('documents.pg_admission_letter', [
             'applicant' => $applicant,
             'programme_name' => $mscProg->name,
             'session_name' => '2026/2027',
             'pg_tier' => 'masters',
             'degree_label' => 'Master of Science (M.Sc.)',
-        ])->render();
+        ])->render());
 
         $this->assertStringContainsString('Minimum of Three (3) Semesters (18 Months).', $mastersHtml);
         $this->assertStringContainsString('minimum CGPA of 3.00', $mastersHtml);
         $this->assertStringNotContainsString('Financial Information', $mastersHtml);
 
-        $phdHtml = view('documents.pg_admission_letter', [
+        $phdHtml = preg_replace('/\s+/', ' ', view('documents.pg_admission_letter', [
             'applicant' => $applicant,
             'programme_name' => $phdProg->name,
             'session_name' => '2026/2027',
             'pg_tier' => 'phd',
             'degree_label' => 'Doctor of Philosophy (Ph.D.)',
-        ])->render();
+        ])->render());
 
         $this->assertStringContainsString('Minimum of Six (6) Semesters (Three Academic Years).', $phdHtml);
         $this->assertStringContainsString('minimum CGPA of 3.5', $phdHtml);
@@ -185,5 +185,64 @@ class PostgraduateAdmissionLetterTest extends TestCase
             $studentResp->assertStatus(200);
             $this->assertSame('application/pdf', $studentResp->headers->get('content-type'));
         }
+    }
+
+    public function test_pg_admission_letter_uses_pg_session_instead_of_ug_session(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('admin');
+
+        Session::create([
+            'name' => '2025/2026 UG',
+            'academic_stream' => 'UG',
+            'calendar_type' => 'semester',
+            'start_date' => now()->subYear(),
+            'end_date' => now()->subMonth(),
+            'is_current' => true,
+        ]);
+
+        Session::create([
+            'name' => '2026/2027 PG',
+            'academic_stream' => 'PG',
+            'calendar_type' => 'semester',
+            'start_date' => now()->subMonth(),
+            'end_date' => now()->addMonths(10),
+            'is_current' => true,
+        ]);
+
+        $faculty = Faculty::create(['name' => 'Management Sciences', 'code' => 'MGT']);
+        $dept = Department::create(['faculty_id' => $faculty->id, 'name' => 'Accounting', 'code' => 'ACC']);
+        $pgProg = Programme::create([
+            'department_id' => $dept->id,
+            'name' => 'M.Sc. Accounting',
+            'type' => 'MSC',
+            'academic_stream' => 'PG',
+            'calendar_type' => 'semester',
+            'duration' => 1.5,
+            'is_active' => true,
+        ]);
+
+        $applicantUser = User::factory()->create();
+        $applicantUser->assignRole('applicant');
+        $applicantUser->givePermissionTo('access_student_portal');
+
+        $applicant = Applicant::create([
+            'user_id' => $applicantUser->id,
+            'application_number' => 'SPGS/2026/999',
+            'application_mode' => 'PG',
+            'program_choice_1' => $pgProg->id,
+            'admitted_programme_id' => $pgProg->id,
+            'status' => 'admitted',
+        ]);
+
+        $capturedSessions = [];
+        \Illuminate\Support\Facades\View::composer('documents.pg_admission_letter', function ($view) use (&$capturedSessions) {
+            $capturedSessions[] = $view->getData()['session_name'] ?? null;
+        });
+
+        $this->actingAs($admin)->get(route('admin.admissions.pg.letter', $applicant))->assertStatus(200);
+        $this->actingAs($applicantUser)->get(route('student.admission_letter.download'))->assertStatus(200);
+
+        $this->assertSame(['2026/2027 PG', '2026/2027 PG'], $capturedSessions);
     }
 }

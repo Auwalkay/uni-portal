@@ -43,9 +43,7 @@ class SelfCourseAllocationController extends Controller
 
         // Filters: search, level, department_id (semester is locked to current active semester)
         $filters = $request->only(['search', 'level', 'department_id']);
-        $selectedDepartmentId = $request->has('department_id')
-            ? $request->input('department_id')
-            : ($staff->department_id ?? 'all');
+        $selectedDepartmentId = $request->input('department_id') ?: 'all';
 
         // Calculate Lecturer's Current Workload across all departments
         $myAllocatedCourseIds = CourseAllocation::where('session_id', $sessionId)
