@@ -103,20 +103,27 @@ Route::get('/students', [StudentController::class, 'index'])->name('students.ind
 Route::get('/students/export', [StudentController::class, 'export'])->name('students.export');
 Route::get('/students/{student}', [StudentController::class, 'show'])->name('students.show');
 
-Route::middleware(['permission:manage_student_registrations|fix_course_registration'])->group(function () {
+Route::middleware(['permission:view_student_registrations|manage_student_registrations|fix_course_registration'])->group(function () {
     Route::get('/course-registration', [CourseRegistrationController::class, 'index'])->name('course_registration.index');
     Route::get('/course-registration/export', [CourseRegistrationController::class, 'exportReport'])->name('course_registration.export');
     Route::get('/course-registration/{student}', [CourseRegistrationController::class, 'manage'])->name('course_registration.manage');
     Route::get('/course-registration/{student}/form', [CourseRegistrationController::class, 'downloadForm'])->name('course_registration.form');
+});
+
+Route::middleware(['permission:manage_student_registrations|fix_course_registration'])->group(function () {
     Route::post('/course-registration/{student}', [CourseRegistrationController::class, 'store'])->name('course_registration.store');
 });
+
+Route::get('/students/{student}/exam-docket', [StudentController::class, 'downloadExamDocket'])
+    ->name('students.exam_docket')
+    ->middleware('permission:download_student_exam_docket');
 
 Route::put('/students/{student}/admission-session', [StudentController::class, 'updateAdmissionSession'])->name('students.update_admission_session');
 Route::post('/students/{student}/promote', [StudentController::class, 'promote'])->name('students.promote');
 Route::post('/students/{student}/reset-password', [StudentController::class, 'resetPassword'])->name('students.reset_password')->middleware('permission:reset_student_password|edit_students');
 
 // Course Registrations & Academic Management
-Route::middleware(['permission:manage_courses|manage_academic_sessions'])->group(function () {
+Route::middleware(['permission:manage_courses|manage_academic_sessions|view_student_registrations|manage_student_registrations'])->group(function () {
     Route::get('/courses/{course}/registrations', [CourseRegistrationController::class, 'index'])->name('courses.registrations.index');
     Route::get('/courses/{course}/registrations/export', [CourseRegistrationController::class, 'export'])->name('courses.registrations.export');
 });

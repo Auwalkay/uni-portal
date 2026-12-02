@@ -185,7 +185,7 @@ const academicsItems = computed(() => {
             title: 'Course Registration',
             href: route('admin.course_registration.index'),
             icon: BookOpen,
-            show: hasPermission('manage_student_registrations'),
+            show: hasPermission('view_student_registrations') || hasPermission('manage_student_registrations'),
         },
         {
             title: 'Student Attendance',

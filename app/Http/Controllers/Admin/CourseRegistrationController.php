@@ -20,12 +20,38 @@ use Inertia\Inertia;
 
 class CourseRegistrationController extends Controller
 {
+    private function canManageRegistrations(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) ($user?->can('manage_student_registrations') || $user?->can('fix_course_registration'));
+    }
+
+    private function authorizeViewRegistrations(): void
+    {
+        $user = auth()->user();
+        abort_unless(
+            $user && ($user->can('view_student_registrations') || $this->canManageRegistrations()),
+            403,
+            'Unauthorized to view student course registrations.'
+        );
+    }
+
+    private function authorizeManageRegistrations(): void
+    {
+        abort_unless(
+            $this->canManageRegistrations(),
+            403,
+            'Unauthorized to perform student course registration.'
+        );
+    }
+
     /**
      * Global search page for course registration
      */
     public function index(Request $request)
     {
-        Gate::authorize('manage_student_registrations');
+        $this->authorizeViewRegistrations();
 
         $currentSession = Session::current();
         $currentSemester = Semester::current();
@@ -204,6 +230,8 @@ class CourseRegistrationController extends Controller
                 'id' => $currentSession->id,
                 'name' => $currentSession->name,
             ] : null,
+            'canManageRegistration' => $this->canManageRegistrations(),
+            'canDownloadExamDocket' => (bool) auth()->user()?->can('download_student_exam_docket'),
         ]);
     }
 
@@ -212,7 +240,7 @@ class CourseRegistrationController extends Controller
      */
     public function exportReport(Request $request)
     {
-        Gate::authorize('manage_student_registrations');
+        $this->authorizeViewRegistrations();
 
         $currentSession = Session::current();
         $sessionId = $request->query('session_id') ?? ($currentSession?->id ?? '');
@@ -360,7 +388,7 @@ class CourseRegistrationController extends Controller
      */
     public function manage(Student $student)
     {
-        Gate::authorize('manage_student_registrations');
+        $this->authorizeViewRegistrations();
 
         $currentSession = Session::current();
         if (! $currentSession) {
@@ -452,12 +480,14 @@ class CourseRegistrationController extends Controller
             'registrationInfo' => $registrationInfo,
             'maxUnits' => 24, // Default or fetch from program
             'filters' => request()->only(['faculty_id', 'department_id', 'programme_id', 'level']),
+            'canManageRegistration' => $this->canManageRegistrations(),
+            'canDownloadExamDocket' => (bool) auth()->user()?->can('download_student_exam_docket'),
         ]);
     }
 
     public function store(Request $request, Student $student)
     {
-        Gate::authorize('manage_student_registrations');
+        $this->authorizeManageRegistrations();
 
         $request->validate([
             'courses' => 'required|array',
@@ -524,7 +554,7 @@ class CourseRegistrationController extends Controller
 
     public function downloadForm(Request $request, Student $student)
     {
-        Gate::authorize('manage_student_registrations');
+        $this->authorizeViewRegistrations();
 
         $currentSession = Session::current();
         if (! $currentSession) {

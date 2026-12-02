@@ -367,103 +367,22 @@ class CourseRegistrationController extends Controller
      */
     public function downloadExamCard(Request $request)
     {
-        $examCardEnabled = filter_var(\App\Models\SystemSetting::get('enable_exam_card_download', true), FILTER_VALIDATE_BOOLEAN);
-        if (!$examCardEnabled) {
-            return back()->with('error', 'Exam card downloading is currently disabled by the administration.');
+        $student = Student::where('user_id', Auth::id())->firstOrFail();
+
+        $result = ExamManagementService::generateExamCardPdf(
+            $student,
+            $request->query('session_id'),
+            $request->query('semester_id'),
+            true
+        );
+
+        if (isset($result['error'])) {
+            return ($result['status'] ?? 403) === 404
+                ? response($result['error'], 404)
+                : back()->with('error', $result['error']);
         }
 
-        $student = Student::where('user_id', Auth::id())
-            ->with(['user', 'department.faculty', 'program'])
-            ->firstOrFail();
-
-        $sessionId = $request->query('session_id');
-        $semesterId = $request->query('semester_id');
-
-        if ($semesterId) {
-            $semester = Semester::findOrFail($semesterId);
-            $session = $semester->session;
-        } else {
-            $session = $sessionId
-                ? Session::findOrFail($sessionId)
-                : ($student->resolveCurrentSession() ?? Session::where('is_current', true)->firstOrFail());
-            $semester = Semester::where('session_id', $session->id)->where('is_current', true)->first()
-                ?? Semester::where('session_id', $session->id)->firstOrFail();
-        }
-
-        $registrations = CourseRegistration::where('student_id', $student->id)
-            ->where('session_id', $session->id)
-            ->where('semester_id', $semester->id)
-            ->with('course')
-            ->get();
-
-        if ($registrations->isEmpty()) {
-            return response("No registered courses found for {$semester->name} semester, {$session->name} session.", 404);
-        }
-
-        $currentSemester = Semester::current();
-        $isSecondSemActive = $currentSemester?->requiresFullFeeClearance() ?? false;
-        $isSecondSemRequested = $semester->requiresFullFeeClearance();
-
-        if ($isSecondSemActive || $isSecondSemRequested) {
-            $hasSchoolFeePaid = Invoice::where('user_id', Auth::id())
-                ->where('type', 'school_fee')
-                ->where('session_id', $session->id)
-                ->where('status', 'paid')
-                ->exists();
-
-            $pendingInvoicesCount = Invoice::where('user_id', Auth::id())
-                ->where('status', '!=', 'paid')
-                ->count();
-
-            if (!$hasSchoolFeePaid || $pendingInvoicesCount > 0) {
-                return back()->with('error', 'Second Semester Exam Card is only available after full payment of all pending fees, including school fees and hostel fees. Please clear your outstanding balance.');
-            }
-        }
-
-        $globalPublished = filter_var(\App\Models\SystemSetting::get('publish_exam_timetable', false), FILTER_VALIDATE_BOOLEAN);
-        $hasPublishedExercise = \App\Models\Exam::where('is_published', true)->exists();
-        $isExamPublished = $globalPublished || $hasPublishedExercise;
-        $registeredCourseIds = $registrations->pluck('course_id');
-        $examSchedules = collect([]);
-
-        if ($isExamPublished) {
-            $examSchedules = \App\Models\ExamSchedule::whereIn('course_id', $registeredCourseIds)
-                ->where('session_id', $session->id)
-                ->get()
-                ->keyBy('course_id');
-        }
-
-        $verificationToken = ExamManagementService::generatePassToken($student, $session, $semester);
-        $qrCodeData = $verificationToken;
-        $directApiUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($qrCodeData);
-
-        $qrCodeUrl = $directApiUrl;
-        try {
-            $response = \Illuminate\Support\Facades\Http::timeout(3)->get($directApiUrl);
-            if ($response->successful()) {
-                $qrCodeUrl = 'data:image/png;base64,' . base64_encode($response->body());
-            }
-        } catch (\Exception $e) {
-            \Illuminate\Support\Facades\Log::warning('QR Code fetch failed: ' . $e->getMessage());
-        }
-
-        $pdf = Pdf::loadView('documents.exam_card', [
-            'student' => $student,
-            'registrations' => $registrations,
-            'examSchedules' => $examSchedules,
-            'isExamPublished' => $isExamPublished,
-            'session' => $session,
-            'semester' => $semester,
-            'verificationToken' => $verificationToken,
-            'qrCodeUrl' => $qrCodeUrl,
-        ])->setOptions([
-            'defaultFont' => 'DejaVu Sans',
-            'isHtml5ParserEnabled' => true,
-            'isRemoteEnabled' => true,
-            'isFontSubsettingEnabled' => true,
-        ]);
-
-        return $pdf->download("Exam_Card_{$semester->name}.pdf");
+        return $result['pdf']->download($result['filename']);
     }
 
     // ==========================================

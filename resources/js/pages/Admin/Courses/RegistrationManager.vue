@@ -116,6 +116,8 @@ const props = defineProps<{
         id: string;
         name: string;
     } | null;
+    canManageRegistration?: boolean;
+    canDownloadExamDocket?: boolean;
 }>();
 
 // Filter states
@@ -822,7 +824,20 @@ const breadcrumbs = [
                                             </a>
                                         </Button>
 
-                                        <!-- Manage Registration (Primary) -->
+                                        <!-- Download Exam Docket (Admin / Super Admin) -->
+                                        <Button
+                                            v-if="canDownloadExamDocket && student.is_registered"
+                                            variant="outline"
+                                            size="sm"
+                                            as-child
+                                            class="h-9 px-3 rounded-xl border-indigo-200 text-indigo-700 hover:bg-indigo-50 dark:border-indigo-800 dark:text-indigo-300 dark:hover:bg-indigo-950/50 transition-all text-xs font-medium"
+                                        >
+                                            <a :href="route('admin.students.exam_docket', student.id)" target="_blank" title="Download Exam Docket">
+                                                <Download class="w-3.5 h-3.5 mr-1.5" /> Exam Docket
+                                            </a>
+                                        </Button>
+
+                                        <!-- View / Manage Registration -->
                                         <Button
                                             variant="secondary"
                                             size="sm"
@@ -830,7 +845,7 @@ const breadcrumbs = [
                                             class="h-9 px-3.5 rounded-xl hover:bg-primary hover:text-white transition-all text-xs font-semibold group/btn"
                                         >
                                             <Link :href="route('admin.course_registration.manage', student.id)">
-                                                <Settings2 class="w-3.5 h-3.5 mr-1.5" /> Manage
+                                                <Settings2 class="w-3.5 h-3.5 mr-1.5" /> {{ canManageRegistration ? 'Manage' : 'View' }}
                                                 <ArrowRight class="w-3 h-3 ml-1 opacity-0 group-hover/btn:opacity-100 -translate-x-1 group-hover/btn:translate-x-0 transition-all" />
                                             </Link>
                                         </Button>

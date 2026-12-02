@@ -342,15 +342,21 @@ const submitStudentSession = () => {
                                     </Link>
                                 </Button>
 
-                                <Button v-if="permissions.manage_student_registrations" size="sm" class="rounded-xl font-bold gap-1.5 bg-slate-900 text-white hover:bg-slate-800 shadow-xs" as-child>
+                                <Button v-if="permissions.manage_student_registrations || permissions.can_view_registrations" size="sm" class="rounded-xl font-bold gap-1.5 bg-slate-900 text-white hover:bg-slate-800 shadow-xs" as-child>
                                     <Link :href="route('admin.course_registration.manage', student.id)">
-                                        <GraduationCap class="w-4 h-4" /> Manage Registration
+                                        <GraduationCap class="w-4 h-4" /> {{ permissions.manage_student_registrations ? 'Manage Registration' : 'View Registration' }}
                                     </Link>
                                 </Button>
 
-                                <Button v-if="permissions.manage_student_registrations" variant="outline" size="sm" class="rounded-xl font-bold gap-1.5" as-child>
+                                <Button v-if="permissions.manage_student_registrations || permissions.can_view_registrations" variant="outline" size="sm" class="rounded-xl font-bold gap-1.5" as-child>
                                     <a :href="route('admin.course_registration.form', student.id)" target="_blank">
                                         <FileText class="w-4 h-4" /> Preview Form
+                                    </a>
+                                </Button>
+
+                                <Button v-if="permissions.can_download_exam_docket" variant="outline" size="sm" class="rounded-xl font-bold gap-1.5 border-indigo-200 text-indigo-700 hover:bg-indigo-50" as-child>
+                                    <a :href="route('admin.students.exam_docket', student.id)" target="_blank">
+                                        <Download class="w-4 h-4" /> Exam Docket
                                     </a>
                                 </Button>
 

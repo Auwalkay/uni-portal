@@ -26,6 +26,8 @@ const props = defineProps<{
     programmes: any[];
     maxUnits: number; 
     filters: any;
+    canManageRegistration?: boolean;
+    canDownloadExamDocket?: boolean;
 }>();
 
 const form = useForm({
@@ -215,7 +217,7 @@ const breadcrumbs = [
                         </Link>
                     </Button>
                     <div>
-                        <h1 class="text-3xl font-bold tracking-tight text-gray-900">Manage Course Registration</h1>
+                        <h1 class="text-3xl font-bold tracking-tight text-gray-900">{{ canManageRegistration ? 'Manage Course Registration' : 'View Course Registration' }}</h1>
                         <p class="text-muted-foreground flex items-center gap-2 mt-1">
                              <GraduationCap class="w-4 h-4" /> {{ student.user.name }} &bull; {{ student.matriculation_number }} &bull; {{ session.name }} Session
                         </p>
@@ -227,10 +229,15 @@ const breadcrumbs = [
                             <FileText class="w-4 h-4 mr-2" /> Preview Form
                         </a>
                     </Button>
+                    <Button v-if="canDownloadExamDocket && registeredCourseIds.length > 0" variant="outline" as-child>
+                        <a :href="route('admin.students.exam_docket', student.id)" target="_blank">
+                            <FileText class="w-4 h-4 mr-2" /> Exam Docket
+                        </a>
+                    </Button>
                     <Badge variant="outline" class="bg-emerald-50 text-emerald-700 border-emerald-200 px-3 py-1 text-sm font-semibold shadow-sm">
                         <CheckCircle2 class="w-4 h-4 mr-1.5" /> Fees Paid
                     </Badge>
-                    <Button @click="submit" :disabled="form.processing" class="shadow-lg px-8">
+                    <Button v-if="canManageRegistration" @click="submit" :disabled="form.processing" class="shadow-lg px-8">
                         <Loader2 v-if="form.processing" class="mr-2 h-4 w-4 animate-spin" />
                         Save Registration
                     </Button>
@@ -445,8 +452,8 @@ const breadcrumbs = [
                     </div>
                 </div>
                 <div class="flex items-center gap-4">
-                     <Link :href="route('admin.students.show', student.id)" class="text-sm font-medium text-muted-foreground hover:text-foreground">Discard Changes</Link>
-                     <Button @click="submit" :disabled="form.processing" size="lg" class="px-10 shadow-xl shadow-primary/20">
+                     <Link :href="route('admin.students.show', student.id)" class="text-sm font-medium text-muted-foreground hover:text-foreground">Back to Student</Link>
+                     <Button v-if="canManageRegistration" @click="submit" :disabled="form.processing" size="lg" class="px-10 shadow-xl shadow-primary/20">
                         <Save class="w-4 h-4 mr-2" /> Save Registration
                     </Button>
                 </div>
