@@ -576,13 +576,36 @@ class StudentController extends Controller
                 'can_edit_admission' => $user->hasRole('admission_director') || $user->hasRole('admin'),
                 'can_edit_students' => $user->can('edit_students'),
                 'can_perform_registration' => $user->can('perform_student_registration'),
+                'can_view_registrations' => $user->can('view_student_registrations') || $user->can('manage_student_registrations') || $user->can('fix_course_registration'),
                 'manage_student_registrations' => $user->can('manage_student_registrations') || $user->can('fix_course_registration'),
+                'can_download_exam_docket' => $user->can('download_student_exam_docket'),
                 'can_reset_password' => $user->can('reset_student_password') || $user->can('edit_students'),
             ],
             'sessions' => ($user->hasRole('admission_director') || $user->hasRole('admin') || $user->can('edit_students')) 
                 ? AcademicCacheService::getSessions() 
                 : [],
         ]);
+    }
+
+    public function downloadExamDocket(Request $request, Student $student)
+    {
+        $user = auth()->user();
+        abort_unless($user && $user->can('download_student_exam_docket'), 403, 'Unauthorized to download student exam dockets.');
+
+        $result = \App\Services\ExamManagementService::generateExamCardPdf(
+            $student,
+            $request->query('session_id'),
+            $request->query('semester_id'),
+            false
+        );
+
+        if (isset($result['error'])) {
+            return ($result['status'] ?? 403) === 404
+                ? response($result['error'], 404)
+                : back()->with('error', $result['error']);
+        }
+
+        return $result['pdf']->download($result['filename']);
     }
 
     public function updateAdmissionSession(Request $request, Student $student)

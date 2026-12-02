@@ -143,7 +143,9 @@ class RolesAndPermissionsSeeder extends Seeder
             'issue_official_transcripts',
             'manage_bulk_communications',
             'perform_student_registration',
+            'view_student_registrations',
             'manage_student_registrations',
+            'download_student_exam_docket',
             
             // Inventory Management
             'view_inventory',
@@ -264,6 +266,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'view_attendance',
             'manage_attendance',
             'perform_student_registration',
+            'view_student_registrations',
             'manage_student_registrations',
             'view_expenses',
             'create_expenses',
@@ -306,6 +309,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'manage_department_courses',
             'assign_coordinators',
             'perform_student_registration',
+            'view_student_registrations',
             'manage_student_registrations',
             'view_staff',
             'view_department_staff',
