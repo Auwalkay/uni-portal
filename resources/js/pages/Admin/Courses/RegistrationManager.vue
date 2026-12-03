@@ -837,15 +837,16 @@ const breadcrumbs = [
                                             </a>
                                         </Button>
 
-                                        <!-- View / Manage Registration -->
+                                        <!-- Manage Registration -->
                                         <Button
+                                         v-if="canManageRegistration"
                                             variant="secondary"
                                             size="sm"
                                             as-child
                                             class="h-9 px-3.5 rounded-xl hover:bg-primary hover:text-white transition-all text-xs font-semibold group/btn"
                                         >
                                             <Link :href="route('admin.course_registration.manage', student.id)">
-                                                <Settings2 class="w-3.5 h-3.5 mr-1.5" /> {{ canManageRegistration ? 'Manage' : 'View' }}
+                                                <Settings2 class="w-3.5 h-3.5 mr-1.5" /> Manage
                                                 <ArrowRight class="w-3 h-3 ml-1 opacity-0 group-hover/btn:opacity-100 -translate-x-1 group-hover/btn:translate-x-0 transition-all" />
                                             </Link>
                                         </Button>

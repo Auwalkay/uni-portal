@@ -16,6 +16,7 @@ class BulletinPublished extends Mailable implements ShouldQueue
     use Queueable, SerializesModels;
 
     public $bulletin;
+
     public $user;
 
     /**
@@ -33,7 +34,7 @@ class BulletinPublished extends Mailable implements ShouldQueue
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: 'New Announcement: ' . $this->bulletin->title,
+            subject: 'New Announcement: '.$this->bulletin->title,
         );
     }
 
