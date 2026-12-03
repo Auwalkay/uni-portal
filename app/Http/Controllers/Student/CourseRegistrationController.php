@@ -91,12 +91,36 @@ class CourseRegistrationController extends Controller
             ? ($userInvoices->first(fn ($inv) => $inv->type === 'school_fee' && (string) $inv->session_id === (string) $currentSession->id)?->status ?? 'unpaid')
             : 'unpaid';
 
+        $isRegistrationOpen = false;
+        $registrationClosedReason = null;
+
+        if ($currentSession) {
+            if (! $currentSession->registration_enabled) {
+                $registrationClosedReason = 'Course registration is currently closed for this academic session. You can still preview and download your registered courses.';
+            } else {
+                $sessionSemesters = Semester::where('session_id', $currentSession->id)->orderBy('name')->get();
+                $isPartial = $schoolFeeStatus === 'partial';
+                $locks = $this->getSemesterRegistrationLocks($sessionSemesters, $isPartial);
+                $semMap = $this->resolveSessionSemesters($sessionSemesters);
+                $thirdSemester = $semMap['3'];
+                $allLocked = $locks['1'] && $locks['2'] && (! $thirdSemester || $locks['3']);
+
+                if ($allLocked) {
+                    $registrationClosedReason = 'The course registration window has closed for this semester. You can still preview and download your registered courses.';
+                } else {
+                    $isRegistrationOpen = true;
+                }
+            }
+        }
+
         return Inertia::render('Student/Courses/Index', [
             'history' => $formattedHistory,
             'student' => $student,
             'schoolFeeStatus' => $schoolFeeStatus,
             'hasPendingInvoices' => $pendingInvoicesCount > 0,
             'isSecondSemester' => $isSecondSemActive,
+            'isRegistrationOpen' => $isRegistrationOpen,
+            'registrationClosedReason' => $registrationClosedReason,
         ]);
     }
 
@@ -131,6 +155,13 @@ class CourseRegistrationController extends Controller
             ?? Semester::current();
         $semesters = Semester::where('session_id', $currentSession->id)->orderBy('name')->get();
         $locks = $this->getSemesterRegistrationLocks($semesters, $paymentInfo['isPartial']);
+        $semMap = $this->resolveSessionSemesters($semesters);
+        $thirdSemester = $semMap['3'];
+
+        if ($locks['1'] && $locks['2'] && (! $thirdSemester || $locks['3'])) {
+            return redirect()->route('student.courses.index')
+                ->with('error', 'Course registration is currently closed because the registration window has ended. You can still preview and download your registered courses.');
+        }
 
         $department = $student->academicDepartment;
         if (!$department && !empty($student->department)) {
@@ -228,9 +259,10 @@ class CourseRegistrationController extends Controller
         $currentSemester = Semester::where('session_id', $currentSession->id)->where('is_current', true)->first()
             ?? Semester::current();
         $semesters = Semester::where('session_id', $currentSession->id)->get();
-        $firstSemester = $semesters->filter(fn ($s) => stripos($s->name, 'First') !== false || stripos($s->name, 'Trimester 1') !== false || $s->name == '1')->first();
-        $secondSemester = $semesters->filter(fn ($s) => stripos($s->name, 'Second') !== false || stripos($s->name, 'Trimester 2') !== false || $s->name == '2')->first();
-        $thirdSemester = $semesters->filter(fn ($s) => stripos($s->name, 'Third') !== false || stripos($s->name, 'Trimester 3') !== false || $s->name == '3')->first();
+        $semMap = $this->resolveSessionSemesters($semesters);
+        $firstSemester = $semMap['1'];
+        $secondSemester = $semMap['2'];
+        $thirdSemester = $semMap['3'];
 
         $programme = $student->program;
         $maxUnits = $programme ? $programme->max_credit_units : 24;
@@ -239,9 +271,9 @@ class CourseRegistrationController extends Controller
         if ($selectedCourses->count() !== count($request->courses)) {
             return back()->with('error', 'One or more selected courses are inactive or no longer available for registration.');
         }
-        $firstSemCourses = $selectedCourses->filter(fn ($c) => $c->semester === '1' || $c->semester == 1);
-        $secondSemCourses = $selectedCourses->filter(fn ($c) => $c->semester === '2' || $c->semester == 2);
-        $thirdSemCourses = $selectedCourses->filter(fn ($c) => $c->semester === '3' || $c->semester == 3);
+        $firstSemCourses = $selectedCourses->filter(fn ($c) => $this->normalizeCourseSemester($c->semester) === '1');
+        $secondSemCourses = $selectedCourses->filter(fn ($c) => $this->normalizeCourseSemester($c->semester) === '2');
+        $thirdSemCourses = $selectedCourses->filter(fn ($c) => $this->normalizeCourseSemester($c->semester) === '3');
 
         if ($paymentInfo['isPartial'] && ($secondSemCourses->isNotEmpty() || $thirdSemCourses->isNotEmpty())) {
             return back()->with('error', 'Because you made a partial school fee payment, you are only allowed to register for First Semester courses. Full payment of school fees is required to register for Second Semester courses.');
@@ -270,21 +302,21 @@ class CourseRegistrationController extends Controller
             ->with('course')
             ->get();
 
-        $existingFirstSemIds = $existingRegistrations->filter(fn ($r) => $r->course?->semester === '1' || $r->course?->semester == 1)->pluck('course_id')->toArray();
+        $existingFirstSemIds = $existingRegistrations->filter(fn ($r) => $this->normalizeCourseSemester($r->course?->semester) === '1')->pluck('course_id')->toArray();
         $newFirstSemIds = $firstSemCourses->pluck('id')->toArray();
 
         if ($locks['1'] && (array_diff($existingFirstSemIds, $newFirstSemIds) || array_diff($newFirstSemIds, $existingFirstSemIds))) {
             return back()->with('error', 'First Semester registration is closed and cannot be modified.');
         }
 
-        $existingSecondSemIds = $existingRegistrations->filter(fn ($r) => $r->course?->semester === '2' || $r->course?->semester == 2)->pluck('course_id')->toArray();
+        $existingSecondSemIds = $existingRegistrations->filter(fn ($r) => $this->normalizeCourseSemester($r->course?->semester) === '2')->pluck('course_id')->toArray();
         $newSecondSemIds = $secondSemCourses->pluck('id')->toArray();
 
         if ($locks['2'] && (array_diff($existingSecondSemIds, $newSecondSemIds) || array_diff($newSecondSemIds, $existingSecondSemIds))) {
             return back()->with('error', 'Second Semester registration is closed and cannot be modified.');
         }
 
-        $existingThirdSemIds = $existingRegistrations->filter(fn ($r) => $r->course?->semester === '3' || $r->course?->semester == 3)->pluck('course_id')->toArray();
+        $existingThirdSemIds = $existingRegistrations->filter(fn ($r) => $this->normalizeCourseSemester($r->course?->semester) === '3')->pluck('course_id')->toArray();
         $newThirdSemIds = $thirdSemCourses->pluck('id')->toArray();
 
         if ($locks['3'] && (array_diff($existingThirdSemIds, $newThirdSemIds) || array_diff($newThirdSemIds, $existingThirdSemIds))) {
@@ -419,11 +451,37 @@ class CourseRegistrationController extends Controller
         return true;
     }
 
+    private function resolveSessionSemesters($semesters): array
+    {
+        return [
+            '1' => $semesters->first(fn ($s) => $s->getSemesterCode() === '1'),
+            '2' => $semesters->first(fn ($s) => $s->getSemesterCode() === '2'),
+            '3' => $semesters->first(fn ($s) => $s->getSemesterCode() === '3'),
+        ];
+    }
+
+    private function normalizeCourseSemester(mixed $semester): string
+    {
+        $val = strtolower(trim((string) $semester));
+        if (in_array($val, ['1', 'first', '1st', 'first semester'], true) || str_contains($val, 'first') || str_contains($val, 'trimester 1')) {
+            return '1';
+        }
+        if (in_array($val, ['2', 'second', '2nd', 'second semester'], true) || str_contains($val, 'second') || str_contains($val, 'trimester 2')) {
+            return '2';
+        }
+        if (in_array($val, ['3', 'third', '3rd', 'third semester', 'summer'], true) || str_contains($val, 'third') || str_contains($val, 'trimester 3')) {
+            return '3';
+        }
+
+        return (string) $semester;
+    }
+
     private function getSemesterRegistrationLocks($semesters, bool $isPartialPayment): array
     {
-        $firstSemester = $semesters->filter(fn ($s) => stripos($s->name, 'First') !== false || stripos($s->name, 'Trimester 1') !== false || $s->name == '1')->first();
-        $secondSemester = $semesters->filter(fn ($s) => stripos($s->name, 'Second') !== false || stripos($s->name, 'Trimester 2') !== false || $s->name == '2')->first();
-        $thirdSemester = $semesters->filter(fn ($s) => stripos($s->name, 'Third') !== false || stripos($s->name, 'Trimester 3') !== false || $s->name == '3')->first();
+        $semMap = $this->resolveSessionSemesters($semesters);
+        $firstSemester = $semMap['1'];
+        $secondSemester = $semMap['2'];
+        $thirdSemester = $semMap['3'];
 
         $locks = [
             '1' => ! $this->isSemesterWindowOpen($firstSemester),

@@ -16,7 +16,11 @@ const props = defineProps<{
     schoolFeeStatus?: string;
     hasPendingInvoices?: boolean;
     isSecondSemester?: boolean;
+    isRegistrationOpen?: boolean;
+    registrationClosedReason?: string | null;
 }>();
+
+const canEditRegistration = computed(() => props.isRegistrationOpen !== false);
 
 const hasCurrentRegistration = computed(() => {
     return props.history.some(h => h.is_current);
@@ -67,14 +71,14 @@ const selectSession = (sessionId: number) => {
                             </p>
                         </div>
                          <div class="mb-1 hidden md:block">
-                            <Link v-if="schoolFeeStatus === 'paid' || schoolFeeStatus === 'partial'" :href="route('student.courses.create')">
+                            <Link v-if="canEditRegistration && (schoolFeeStatus === 'paid' || schoolFeeStatus === 'partial')" :href="route('student.courses.create')">
                                 <Button size="lg" class="bg-white text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800 border-0 font-semibold shadow-xl shadow-black/10 transition-all hover:scale-105 active:scale-95 px-6 cursor-pointer">
                                     <PlusCircle v-if="!hasCurrentRegistration" class="mr-2 h-5 w-5" /> 
                                     {{ hasCurrentRegistration ? 'Review Registration' : 'Register Courses' }}
                                 </Button>
                             </Link>
                             <Button v-else disabled size="lg" class="bg-white/55 text-emerald-900/60 border-0 font-semibold cursor-not-allowed px-6">
-                                <Lock class="mr-2 h-4 w-4" /> Unpaid Fees
+                                <Lock class="mr-2 h-4 w-4" /> {{ !canEditRegistration ? 'Registration Closed' : 'Unpaid Fees' }}
                             </Button>
                         </div>
                     </div>
@@ -83,18 +87,30 @@ const selectSession = (sessionId: number) => {
             
             <!-- Mobile Action Button -->
             <div class="px-4 md:hidden -mt-6 relative z-20">
-                 <Link v-if="schoolFeeStatus === 'paid' || schoolFeeStatus === 'partial'" :href="route('student.courses.create')" class="block w-full">
+                 <Link v-if="canEditRegistration && (schoolFeeStatus === 'paid' || schoolFeeStatus === 'partial')" :href="route('student.courses.create')" class="block w-full">
                     <Button size="lg" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-lg border border-emerald-500/50 cursor-pointer">
                         <PlusCircle v-if="!hasCurrentRegistration" class="mr-2 h-5 w-5" /> 
                         {{ hasCurrentRegistration ? 'Modify Registration' : 'Register Courses' }}
                     </Button>
                 </Link>
                 <Button v-else disabled size="lg" class="w-full bg-gray-200 text-gray-400 border-0 font-semibold cursor-not-allowed shadow-none">
-                    <Lock class="mr-2 h-4 w-4" /> Unpaid Fees
+                    <Lock class="mr-2 h-4 w-4" /> {{ !canEditRegistration ? 'Registration Closed' : 'Unpaid Fees' }}
                 </Button>
             </div>
 
             <div class="px-4 md:px-12 max-w-7xl mx-auto">
+                <!-- Registration Closed Notice (View/Download Only) -->
+                <div v-if="!canEditRegistration" class="rounded-xl border border-amber-200 bg-amber-50 p-4 shadow-sm flex items-start gap-4 text-amber-900 mb-6 mt-4">
+                    <div class="rounded-full bg-amber-100 p-2">
+                        <Lock class="h-5 w-5 text-amber-600" />
+                    </div>
+                    <div class="flex-1">
+                        <h3 class="font-semibold text-amber-800 text-sm">Course Registration Closed</h3>
+                        <p class="mt-1 text-xs text-amber-700">
+                            {{ registrationClosedReason || 'Course registration is currently closed. You can still preview and download your registered course form below.' }}
+                        </p>
+                    </div>
+                </div>
                 <!-- Second Semester Payment Notice -->
                 <div v-if="isSecondSemester && (schoolFeeStatus !== 'paid' || hasPendingInvoices)" class="rounded-xl border border-amber-200 bg-amber-55 p-4 shadow-sm flex items-start gap-4 text-amber-900 mb-6 mt-4">
                     <div class="rounded-full bg-amber-100 p-2">
@@ -121,9 +137,12 @@ const selectSession = (sessionId: number) => {
                     </div>
                     <h3 class="text-2xl font-bold text-gray-900">No Records Found</h3>
                     <p class="text-muted-foreground mt-3 mb-8 max-w-md mx-auto">You haven't registered for any courses yet. Start your academic journey by registering for the current session.</p>
-                    <Link :href="route('student.courses.create')">
+                    <Link v-if="canEditRegistration" :href="route('student.courses.create')">
                         <Button size="lg" class="bg-emerald-600 hover:bg-emerald-700">Start Registration</Button>
                     </Link>
+                    <Button v-else disabled size="lg" class="bg-gray-200 text-gray-500 cursor-not-allowed">
+                        <Lock class="mr-2 h-4 w-4" /> Registration Closed
+                    </Button>
                 </div>
 
                 <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 mt-10">
@@ -177,11 +196,14 @@ const selectSession = (sessionId: number) => {
                                 <p class="text-xs text-emerald-700/80 mb-4 leading-relaxed">
                                     {{ hasCurrentRegistration ? 'You have successfully registered for the current session.' : 'Don\'t miss the deadline. Register your courses for this session now.' }}
                                 </p>
-                                <Link :href="route('student.courses.create')">
+                                <Link v-if="canEditRegistration" :href="route('student.courses.create')">
                                     <Button size="sm" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm hover:shadow-md transition-all">
                                         {{ hasCurrentRegistration ? 'Modify Selection' : 'Register Now' }}
                                     </Button>
                                 </Link>
+                                <Button v-else disabled size="sm" class="w-full bg-gray-200 text-gray-500 cursor-not-allowed">
+                                    <Lock class="mr-2 h-3.5 w-3.5" /> Registration Closed
+                                </Button>
                             </CardContent>
                         </Card>
                     </div>
