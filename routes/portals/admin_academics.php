@@ -88,6 +88,12 @@ Route::middleware(['permission:create_students'])->group(function () {
     Route::get('/students/template', [StudentController::class, 'downloadTemplate'])->name('students.template');
 });
 
+// Postgraduate Student Onboarding (Separate SPGS Module)
+Route::middleware(['permission:create_students|admit_pg_students|manage_postgraduate_school'])->group(function () {
+    Route::get('/pg-students/create', [\App\Http\Controllers\Admin\PostgraduateStudentController::class, 'create'])->name('pg_students.create');
+    Route::post('/pg-students', [\App\Http\Controllers\Admin\PostgraduateStudentController::class, 'store'])->name('pg_students.store');
+});
+
 Route::middleware(['permission:edit_students'])->group(function () {
     Route::get('/students/{student}/edit', [StudentController::class, 'edit'])->name('students.edit');
     Route::put('/students/{student}', [StudentController::class, 'update'])->name('students.update');

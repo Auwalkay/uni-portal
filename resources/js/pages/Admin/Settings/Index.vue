@@ -17,7 +17,8 @@ import {
     Hash,
     CreditCard,
     Home,
-    BookOpen
+    BookOpen,
+    GraduationCap
 } from 'lucide-vue-next';
 import { route } from 'ziggy-js';
 import {
@@ -28,13 +29,14 @@ import {
   CardTitle,
   CardFooter,
 } from '@/components/ui/card';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import Swal from 'sweetalert2';
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 
 const props = defineProps<{
     stats: {
@@ -45,11 +47,13 @@ const props = defineProps<{
     },
     settings: {
         matric_format: string;
+        matric_format_pg: string;
         admin_charge_amount: string | number;
         admin_charge_enabled: boolean;
         admin_charge_splittable: boolean;
         payment_gateway: string;
         application_fee: string | number;
+        pg_application_fee: string | number;
         enforce_school_fee_for_results: boolean;
         enforce_hostel_fee_for_results: boolean;
         enable_exam_card_download: boolean;
@@ -76,6 +80,11 @@ const form = useForm({
     value: props.settings.matric_format
 });
 
+const pgMatricForm = useForm({
+    key: 'matric_format_pg',
+    value: props.settings.matric_format_pg
+});
+
 const adminChargeForm = useForm({
     amount: props.settings.admin_charge_amount,
     enabled: props.settings.admin_charge_enabled,
@@ -86,8 +95,14 @@ const gatewayForm = useForm({
     gateway: props.settings.payment_gateway
 });
 
+const activeGroupTab = ref('general');
+
 const appFeeForm = useForm({
     amount: props.settings.application_fee
+});
+
+const pgAppFeeForm = useForm({
+    amount: props.settings.pg_application_fee
 });
 
 const resultVisibilityForm = useForm({
@@ -384,7 +399,27 @@ const submitAppFee = () => {
             Swal.fire({
                 icon: 'success',
                 title: 'Updated',
-                text: 'Application fee updated successfully',
+                text: 'UG Application fee updated successfully',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 3000
+            });
+        }
+    });
+};
+
+const submitPgAppFee = () => {
+    router.post(route('admin.settings.update'), {
+        key: 'pg_application_fee',
+        value: pgAppFeeForm.amount
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            Swal.fire({
+                icon: 'success',
+                title: 'Updated',
+                text: 'PG Application fee updated successfully',
                 toast: true,
                 position: 'top-end',
                 showConfirmButton: false,
@@ -408,6 +443,43 @@ const matricPreview = computed(() => {
                     .replace('{FACULTY}', faculty)
         : '---';
 });
+
+const pgMatricPreview = computed(() => {
+    const year = new Date().getFullYear().toString();
+    const random = '1234';
+    const sequence = '001';
+    const progCode = 'MSC';
+    const dept = 'CSC';
+    const faculty = 'SCI';
+    const stream = 'PG';
+    return pgMatricForm.value
+        ? pgMatricForm.value
+            .replace(/\{YEAR\}/gi, year)
+            .replace(/\{PROG_CODE\}/gi, progCode)
+            .replace(/\{STREAM\}/gi, stream)
+            .replace(/\{RANDOM\}/gi, random)
+            .replace(/\{SEQUENCE\}/gi, sequence)
+            .replace(/\{DEPT_CODE\}|\{DEPT\}/gi, dept)
+            .replace(/\{FAC_CODE\}|\{FACULTY\}/gi, faculty)
+        : '---';
+});
+
+const submitPgMatricSetting = () => {
+    pgMatricForm.post(route('admin.settings.update'), {
+        preserveScroll: true,
+        onSuccess: () => {
+            Swal.fire({
+                icon: 'success',
+                title: 'Updated',
+                text: 'PG matriculation number format updated successfully',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 3000
+            });
+        }
+    });
+};
 
 const settingsModules = [
     {
@@ -453,12 +525,12 @@ const settingsModules = [
     <Head title="System Settings" />
 
     <AdminLayout :breadcrumbs="breadcrumbs">
-        <div class="py-10 px-6 space-y-8 w-full max-w-6xl mx-auto">
+        <div class="py-8 px-6 space-y-6 w-full">
             
             <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
                 <div>
                     <h1 class="text-3xl font-bold tracking-tight text-foreground">System Settings</h1>
-                    <p class="text-muted-foreground mt-1">Central hub for university portal administration and access control.</p>
+                    <p class="text-muted-foreground mt-1">Central hub for university portal administration, academic stream policies, and access control.</p>
                 </div>
                 
                 <Badge variant="outline" class="px-3 py-1 border-primary/20 text-primary font-bold">
@@ -466,62 +538,162 @@ const settingsModules = [
                 </Badge>
             </div>
 
-            <div class="grid gap-6 md:grid-cols-2">
-                <!-- General Configuration Card -->
-                <Card class="border-primary/20 bg-primary/5">
-                    <CardHeader class="flex flex-row items-center gap-4">
-                        <div class="bg-primary/10 p-3 rounded-xl text-primary">
-                            <Settings2 class="w-6 h-6" />
-                        </div>
-                        <div>
-                            <CardTitle>General Configuration</CardTitle>
-                            <CardDescription>Configure core system behaviors and identifiers.</CardDescription>
-                        </div>
-                    </CardHeader>
-                    <CardContent>
-                        <div class="space-y-4">
-                            <div class="space-y-2">
-                                <Label for="matric_format" class="flex items-center gap-2">
-                                    <Hash class="w-4 h-4" />
-                                    Matriculation Number Format
-                                </Label>
-                                <Input 
-                                    id="matric_format" 
-                                    v-model="form.value" 
-                                    placeholder="MIU{YEAR}{SEQUENCE}" 
-                                />
-                                <div class="bg-white dark:bg-slate-900 border rounded-xl p-3 text-center">
-                                    <p class="text-[10px] text-muted-foreground uppercase font-bold tracking-widest mb-1">Preview</p>
-                                    <p class="text-xl font-black font-mono tracking-tighter text-primary">{{ matricPreview }}</p>
-                                </div>
-                                <p class="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
-                                    Placeholders: {YEAR}, {RANDOM}, {SEQUENCE}, {DEPT}, {FACULTY}
-                                </p>
-                            </div>
-                            <Button @click="submitSetting" :disabled="form.processing" class="w-full">
-                                {{ form.processing ? 'Saving...' : 'Update Format' }}
-                            </Button>
+            <Tabs v-model="activeGroupTab" class="w-full space-y-6">
+                <TabsList class="grid w-full max-w-xl grid-cols-3 h-auto p-1 rounded-xl bg-muted/60">
+                    <TabsTrigger value="general" class="flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs sm:text-sm font-medium">
+                        <Settings2 class="w-4 h-4" />
+                        <span>General</span>
+                    </TabsTrigger>
+                    <TabsTrigger value="ug" class="flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs sm:text-sm font-medium">
+                        <BookOpen class="w-4 h-4" />
+                        <span>Undergraduate (UG)</span>
+                    </TabsTrigger>
+                    <TabsTrigger value="pg" class="flex items-center justify-center gap-2 py-2.5 rounded-lg text-xs sm:text-sm font-medium">
+                        <GraduationCap class="w-4 h-4" />
+                        <span>Postgraduate (SPGS)</span>
+                    </TabsTrigger>
+                </TabsList>
 
-                            <div class="pt-4 border-t space-y-4">
+                <!-- UG Tab -->
+                <TabsContent value="ug" class="mt-0 space-y-6">
+                    <div class="grid gap-6 md:grid-cols-2">
+                        <Card class="border-primary/20 bg-primary/5">
+                            <CardHeader class="flex flex-row items-center gap-4">
+                                <div class="bg-primary/10 p-3 rounded-xl text-primary">
+                                    <Hash class="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <CardTitle>UG Matriculation Format</CardTitle>
+                                    <CardDescription>Default matriculation number pattern for Undergraduate students.</CardDescription>
+                                </div>
+                            </CardHeader>
+                            <CardContent class="space-y-4">
                                 <div class="space-y-2">
-                                    <Label for="app_fee" class="flex items-center gap-2">
-                                        <CreditCard class="w-4 h-4" />
-                                        Application Fee (₦)
-                                    </Label>
+                                    <Label for="matric_format">Format Pattern</Label>
+                                    <Input 
+                                        id="matric_format" 
+                                        v-model="form.value" 
+                                        placeholder="MIU{YEAR}{SEQUENCE}" 
+                                    />
+                                    <div class="bg-white dark:bg-slate-900 border rounded-xl p-3 text-center">
+                                        <p class="text-[10px] text-muted-foreground uppercase font-bold tracking-widest mb-1">UG Preview</p>
+                                        <p class="text-xl font-black font-mono tracking-tighter text-primary">{{ matricPreview }}</p>
+                                    </div>
+                                    <p class="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
+                                        Placeholders: {YEAR}, {RANDOM}, {SEQUENCE}, {DEPT}, {FACULTY}
+                                    </p>
+                                </div>
+                                <Button @click="submitSetting" :disabled="form.processing" class="w-full">
+                                    {{ form.processing ? 'Saving...' : 'Update UG Format' }}
+                                </Button>
+                            </CardContent>
+                        </Card>
+
+                        <Card class="border-slate-200 dark:border-slate-800">
+                            <CardHeader class="flex flex-row items-center gap-4">
+                                <div class="bg-emerald-100 p-3 rounded-xl text-emerald-600">
+                                    <CreditCard class="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <CardTitle>UG Application Fee</CardTitle>
+                                    <CardDescription>Fee charged to Undergraduate applicants during portal application.</CardDescription>
+                                </div>
+                            </CardHeader>
+                            <CardContent class="space-y-4">
+                                <div class="space-y-2">
+                                    <Label for="app_fee">Application Fee (₦)</Label>
                                     <Input 
                                         id="app_fee" 
                                         type="number"
+                                        min="0"
                                         v-model="appFeeForm.amount" 
                                         placeholder="100000" 
                                     />
+                                    <p class="text-xs text-muted-foreground">
+                                        Applies to new Undergraduate (UTME / Direct Entry / Transfer) applications.
+                                    </p>
                                 </div>
-                                <Button @click="submitAppFee" variant="outline" class="w-full">
-                                    Update Application Fee
+                                <Button @click="submitAppFee" class="w-full">
+                                    Update UG Application Fee
                                 </Button>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </TabsContent>
+
+                <!-- PG Tab -->
+                <TabsContent value="pg" class="mt-0 space-y-6">
+                    <div class="grid gap-6 md:grid-cols-2">
+                        <Card class="border-indigo-200 bg-indigo-50/30 dark:border-indigo-900/50 dark:bg-indigo-950/20">
+                            <CardHeader class="flex flex-row items-center gap-4">
+                                <div class="bg-indigo-100 p-3 rounded-xl text-indigo-600">
+                                    <Hash class="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <CardTitle>Postgraduate (SPGS) Matriculation Format</CardTitle>
+                                    <CardDescription>Default matriculation number pattern for PG scholars.</CardDescription>
+                                </div>
+                            </CardHeader>
+                            <CardContent class="space-y-4">
+                                <div class="space-y-2">
+                                    <Label for="matric_format_pg">Format Pattern</Label>
+                                    <Input
+                                        id="matric_format_pg"
+                                        v-model="pgMatricForm.value"
+                                        placeholder="MIU/{PROG_CODE}/{YEAR}/{SEQUENCE}"
+                                    />
+                                    <div class="bg-white dark:bg-slate-900 border rounded-xl p-3 text-center">
+                                        <p class="text-[10px] text-muted-foreground uppercase font-bold tracking-widest mb-1">PG Preview</p>
+                                        <p class="text-xl font-black font-mono tracking-tighter text-indigo-600 dark:text-indigo-400">{{ pgMatricPreview }}</p>
+                                    </div>
+                                    <p class="text-[10px] text-muted-foreground uppercase font-bold tracking-wider">
+                                        Placeholders: {PROG_CODE}, {YEAR}, {SEQUENCE}, {DEPT}, {FACULTY}, {STREAM}, {RANDOM}
+                                    </p>
+                                    <p class="text-xs text-muted-foreground">
+                                        Used as the default format for PG programmes that do not have a programme-specific format override.
+                                    </p>
+                                </div>
+                                <Button @click="submitPgMatricSetting" :disabled="pgMatricForm.processing" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white">
+                                    {{ pgMatricForm.processing ? 'Saving...' : 'Update PG Format' }}
+                                </Button>
+                            </CardContent>
+                        </Card>
+
+                        <Card class="border-violet-200 bg-violet-50/30 dark:border-violet-900/50 dark:bg-violet-950/20">
+                            <CardHeader class="flex flex-row items-center gap-4">
+                                <div class="bg-violet-100 p-3 rounded-xl text-violet-600">
+                                    <GraduationCap class="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <CardTitle>Postgraduate (SPGS) Application Fee</CardTitle>
+                                    <CardDescription>Fee charged to Postgraduate applicants (PGD, Masters, Ph.D.).</CardDescription>
+                                </div>
+                            </CardHeader>
+                            <CardContent class="space-y-4">
+                                <div class="space-y-2">
+                                    <Label for="pg_app_fee">PG Application Fee (₦)</Label>
+                                    <Input
+                                        id="pg_app_fee"
+                                        type="number"
+                                        min="0"
+                                        v-model="pgAppFeeForm.amount"
+                                        placeholder="50000"
+                                    />
+                                    <p class="text-xs text-muted-foreground">
+                                        Applies to all Postgraduate (SPGS) applications and admission application invoices.
+                                    </p>
+                                </div>
+                                <Button @click="submitPgAppFee" class="w-full bg-violet-600 hover:bg-violet-700 text-white">
+                                    Update PG Application Fee
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    </div>
+                </TabsContent>
+
+                <!-- General Tab -->
+                <TabsContent value="general" class="mt-0 space-y-8">
+                    <div class="grid gap-6 md:grid-cols-2">
 
                 <!-- Administrative Charges Card -->
                 <Card class="border-indigo-200 bg-indigo-50/30">
@@ -939,6 +1111,8 @@ const settingsModules = [
                     </div>
                 </div>
             </div>
+                </TabsContent>
+            </Tabs>
         </div>
     </AdminLayout>
 </template>

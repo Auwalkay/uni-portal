@@ -26,6 +26,9 @@ class Session extends Model
         'late_payment_deadline' => 'datetime',
         'school_fee_payment_enabled' => 'boolean',
         'late_fee_amount' => 'double',
+        'second_semester_late_payment_deadline' => 'datetime',
+        'second_semester_late_fee_type' => 'string',
+        'second_semester_late_fee_amount' => 'double',
     ];
 
     public function semesters()

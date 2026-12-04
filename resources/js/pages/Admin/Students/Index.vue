@@ -106,6 +106,7 @@ const props = defineProps<{
         can_view_ug?: boolean;
         can_view_pg?: boolean;
         can_create?: boolean;
+        can_create_pg?: boolean;
         can_edit?: boolean;
         can_delete?: boolean;
         can_import?: boolean;
@@ -120,6 +121,7 @@ const userPermissions = computed(() => ({
     can_view_ug: props.permissions?.can_view_ug ?? true,
     can_view_pg: props.permissions?.can_view_pg ?? true,
     can_create: props.permissions?.can_create ?? true,
+    can_create_pg: props.permissions?.can_create_pg ?? true,
     can_edit: props.permissions?.can_edit ?? true,
     can_delete: props.permissions?.can_delete ?? true,
     can_import: props.permissions?.can_import ?? true,
@@ -547,7 +549,13 @@ const handleExport = () => {
 
                         <Button v-if="userPermissions.can_create" as-child shadow="md">
                             <Link :href="route('admin.students.create')">
-                                <UserPlus class="w-4 h-4 mr-2" /> Add Student
+                                <UserPlus class="w-4 h-4 mr-2" /> Add UG Student
+                            </Link>
+                        </Button>
+
+                        <Button v-if="userPermissions.can_create_pg" variant="secondary" as-child class="border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100">
+                            <Link :href="route('admin.pg_students.create')">
+                                <GraduationCap class="w-4 h-4 mr-2" /> Add PG Student
                             </Link>
                         </Button>
                     </div>
