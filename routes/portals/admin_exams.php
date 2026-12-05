@@ -29,6 +29,8 @@ Route::middleware(['permission:manage_exams|view_exams|create_exams|edit_exams|d
     Route::delete('exam-invigilators/{invigilator}', [ExamScheduleController::class, 'removeInvigilator'])->name('exams.invigilators.remove')->middleware('permission:manage_exams|assign_invigilators');
     Route::post('exams/{exam}/incidents', [ExamScheduleController::class, 'logIncident'])->name('exams.incidents.store')->middleware('permission:manage_exams|log_exam_incidents');
     Route::put('exam-incidents/{incident}', [ExamScheduleController::class, 'updateIncident'])->name('exams.incidents.update')->middleware('permission:manage_exams|log_exam_incidents');
+    Route::get('exams/{exam}/attendance-sheet', [ExamScheduleController::class, 'downloadAttendanceSheet'])->name('exams.attendance_sheet')->middleware('permission:manage_exams|view_exams|assign_invigilators|mark_exam_attendance|scan_exam_cards');
+    Route::post('exams/{exam}/reconcile', [ExamScheduleController::class, 'reconcileScripts'])->name('exams.reconcile')->middleware('permission:manage_exams|mark_exam_attendance|edit_exams');
 
     // Course Registrations & Enrolments Explorer for Exams Office
     Route::get('exams/courses/students', [ExamScheduleController::class, 'courseStudentsIndex'])->name('exams.courses.students')->middleware('permission:manage_exams|view_exams');

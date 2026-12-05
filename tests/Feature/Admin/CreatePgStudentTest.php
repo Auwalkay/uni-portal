@@ -258,4 +258,30 @@ class CreatePgStudentTest extends TestCase
         $this->assertNotNull($student);
         $this->assertStringStartsWith('SPGS/' . date('Y') . '/' . strtoupper($this->dept->code) . '/', $student->matriculation_number);
     }
+
+    public function test_pg_admission_letter_renders_with_spgs_secretary_signature(): void
+    {
+        $this->assertFileExists(public_path('images/spgs_secretary_signature.jpg'));
+
+        $applicantUser = User::factory()->create(['name' => 'Aisha Abdullahi']);
+        $applicant = new \App\Models\Applicant([
+            'user_id' => $applicantUser->id,
+            'application_number' => 'SPGS-2026-0001',
+        ]);
+        $applicant->setRelation('user', $applicantUser);
+        $applicant->setRelation('programme', $this->pgProg);
+        $applicant->setRelation('session', $this->pgSession);
+
+        $html = view('documents.pg_admission_letter', [
+            'applicant' => $applicant,
+            'pg_tier' => 'masters',
+            'degree_label' => 'Master of Science (M.Sc.)',
+            'session_name' => $this->pgSession->name,
+            'programme_name' => $this->pgProg->name,
+        ])->render();
+
+        $this->assertStringContainsString('data:image/jpeg;base64,', $html);
+        $this->assertStringContainsString('SPGS Secretary Signature', $html);
+        $this->assertStringNotContainsString('<div class="signature-line"></div>', $html);
+    }
 }

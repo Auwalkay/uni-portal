@@ -313,12 +313,19 @@ class ExamScheduleController extends Controller
             ->get();
 
         $conflicts = $canManageExams ? $this->examService->detectVenueConflicts($exam->session_id, $exam->semester_id) : [];
+        $allConflicts = $canManageExams ? $this->examService->detectAllConflicts($exam->session_id, $exam->semester_id) : [
+            'venue_conflicts' => [],
+            'invigilator_conflicts' => [],
+            'student_conflicts' => [],
+            'capacity_warnings' => [],
+        ];
 
         return Inertia::render('Admin/Exams/Show', [
             'exam' => $exam,
             'schedules' => $schedules,
             'incidents' => $incidents,
             'conflicts' => $conflicts,
+            'allConflicts' => $allConflicts,
             'sessions' => AcademicCacheService::getSessions(),
             'semesters' => AcademicCacheService::getSemesters(),
             'departments' => AcademicCacheService::getAcademicDepartments(),
@@ -461,6 +468,20 @@ class ExamScheduleController extends Controller
             ->orderBy('exam_date', 'asc')
             ->orderBy('start_time', 'asc')
             ->get();
+
+        $courseIds = $schedules->pluck('course_id')->filter()->unique();
+        if ($courseIds->isNotEmpty()) {
+            $regCounts = CourseRegistration::whereIn('course_id', $courseIds)
+                ->when($selectedSessionId, fn ($q) => $q->where('session_id', $selectedSessionId))
+                ->when($selectedSemesterId, fn ($q) => $q->where('semester_id', $selectedSemesterId))
+                ->selectRaw('course_id, COUNT(DISTINCT student_id) as count')
+                ->groupBy('course_id')
+                ->pluck('count', 'course_id');
+
+            $schedules->each(function ($schedule) use ($regCounts) {
+                $schedule->registered_students_count = (int) ($regCounts[$schedule->course_id] ?? 0);
+            });
+        }
 
         // Default to empty string if no course is explicitly selected (General Verification Mode)
         $activeScheduleId = $request->input('schedule_id', '');
@@ -1053,5 +1074,99 @@ class ExamScheduleController extends Controller
             new ExamCourseRosterExport($course->id, $sessionId, $semesterId),
             $fileName
         );
+    }
+
+    /**
+     * Download printable Hall Photo Attendance & Sign-In Sheet PDF for an exam schedule.
+     */
+    public function downloadAttendanceSheet(ExamSchedule $exam)
+    {
+        if (! $this->canManageExams()) {
+            $staff = Staff::where('user_id', auth()->id())->first();
+            $isInvigilator = $staff
+                ? ExamInvigilator::where('exam_schedule_id', $exam->id)->where('staff_id', $staff->id)->exists()
+                : false;
+
+            if (! $isInvigilator) {
+                abort(403, 'Unauthorized: You are not assigned to invigilate this exam schedule.');
+            }
+        }
+
+        $exam->load(['course', 'department', 'session', 'semester', 'invigilators.staff.user']);
+
+        $registrations = CourseRegistration::with([
+            'student.user:id,name',
+            'student.programme:id,name',
+        ])
+            ->where('course_id', $exam->course_id)
+            ->when($exam->session_id, fn ($q) => $q->where('session_id', $exam->session_id))
+            ->when($exam->semester_id, fn ($q) => $q->where('semester_id', $exam->semester_id))
+            ->get()
+            ->sortBy(fn ($reg) => $reg->student?->matriculation_number ?? '')
+            ->values();
+
+        $attendances = \App\Models\ExamAttendance::where('exam_schedule_id', $exam->id)
+            ->get()
+            ->keyBy('student_id');
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('documents.exam_attendance_sheet', [
+            'exam' => $exam,
+            'registrations' => $registrations,
+            'attendances' => $attendances,
+        ])->setOptions([
+            'defaultFont' => 'DejaVu Sans',
+            'isHtml5ParserEnabled' => true,
+            'isRemoteEnabled' => false,
+            'isFontSubsettingEnabled' => true,
+        ]);
+
+        $cleanCode = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($exam->course?->code ?? $exam->reference_id));
+        $cleanVenue = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) ($exam->venue ?? 'Hall'));
+
+        return $pdf->download("Attendance_Sheet_{$cleanCode}_{$cleanVenue}.pdf");
+    }
+
+    /**
+     * Record end-of-exam answer script reconciliation against verified attendance.
+     */
+    public function reconcileScripts(Request $request, ExamSchedule $exam)
+    {
+        if (! $this->canManageExams()) {
+            $staff = Staff::where('user_id', auth()->id())->first();
+            $isInvigilator = $staff
+                ? ExamInvigilator::where('exam_schedule_id', $exam->id)->where('staff_id', $staff->id)->exists()
+                : false;
+
+            if (! $isInvigilator) {
+                abort(403, 'Unauthorized: Only Exams Office or assigned invigilators can reconcile scripts.');
+            }
+        }
+
+        $validated = $request->validate([
+            'scripts_collected' => 'required|integer|min:0|max:10000',
+            'reconciliation_notes' => 'nullable|string|max:1000',
+        ]);
+
+        $presentCount = $exam->attendances()->whereIn('status', ['present', 'late'])->count();
+
+        $exam->update([
+            'scripts_collected' => $validated['scripts_collected'],
+            'reconciled_by' => auth()->id(),
+            'reconciled_at' => now(),
+            'reconciliation_notes' => $validated['reconciliation_notes'] ?? null,
+        ]);
+
+        activity('exams')
+            ->causedBy(auth()->user())
+            ->performedOn($exam)
+            ->withProperties([
+                'scripts_collected' => $validated['scripts_collected'],
+                'verified_present' => $presentCount,
+                'variance' => $validated['scripts_collected'] - $presentCount,
+                'notes' => $validated['reconciliation_notes'] ?? null,
+            ])
+            ->log("Reconciled scripts for {$exam->reference_id}: {$validated['scripts_collected']} collected vs {$presentCount} present");
+
+        return back()->with('success', "Scripts reconciled: {$validated['scripts_collected']} script(s) logged against {$presentCount} verified candidate(s).");
     }
 }

@@ -528,9 +528,14 @@ class ResultController extends Controller
             'date' => now()->format('d M, Y h:i A'),
         ]);
 
+        $safeSessionName = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) $session->name);
+        $safeCourseCode = count($coursesData) === 1
+            ? preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) $coursesData[0]['course']->code)
+            : '';
+
         $filename = count($coursesData) === 1
-            ? $coursesData[0]['course']->code.'_results_'.$session->name.'.pdf'
-            : 'compiled_results_'.$session->name.'.pdf';
+            ? "{$safeCourseCode}_results_{$safeSessionName}.pdf"
+            : "compiled_results_{$safeSessionName}.pdf";
 
         return $pdf->stream($filename);
     }
