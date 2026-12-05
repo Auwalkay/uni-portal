@@ -564,6 +564,30 @@ class ExamManagementService
         }
 
         if ($enforceStudentLocks) {
+            $activeExam = \App\Models\Exam::where('session_id', $session->id)
+                ->where('semester_id', $semester->id)
+                ->latest()
+                ->first();
+
+            $globalPublished = filter_var(\App\Models\SystemSetting::get('publish_exam_timetable', false), FILTER_VALIDATE_BOOLEAN);
+            $hasSchedulesForSemester = ExamSchedule::where('session_id', $session->id)
+                ->where('semester_id', $semester->id)
+                ->exists();
+
+            if (! ($activeExam && $activeExam->is_published) && ! ($globalPublished && $hasSchedulesForSemester)) {
+                return [
+                    'error' => "No published examination exercise found for {$semester->name} semester, {$session->name} session.",
+                    'status' => 403,
+                ];
+            }
+
+            if ($activeExam && ! $activeExam->docket_printing_enabled) {
+                return [
+                    'error' => 'Exam card downloading is currently disabled for this examination exercise.',
+                    'status' => 403,
+                ];
+            }
+
             $currentSemester = Semester::current();
             $isSecondSemActive = $currentSemester?->requiresFullFeeClearance() ?? false;
             $isSecondSemRequested = $semester->requiresFullFeeClearance();
@@ -584,6 +608,34 @@ class ExamManagementService
                         'error' => 'Second Semester Exam Card is only available after full payment of all pending fees, including school fees and hostel fees. Please clear your outstanding balance.',
                         'status' => 403,
                     ];
+                }
+            }
+
+            $globalAttendance = filter_var(\App\Models\SystemSetting::get('enforce_attendance_for_exam_docket', false), FILTER_VALIDATE_BOOLEAN);
+            $examAttendance = (bool) ($activeExam?->enforce_attendance_clearance ?? false);
+
+            if ($globalAttendance || $examAttendance) {
+                $minPct = $examAttendance
+                    ? (float) ($activeExam->min_attendance_percentage ?? 75)
+                    : (float) \App\Models\SystemSetting::get('attendance_exam_docket_min_percentage', 75);
+
+                $attStats = \App\Models\StudentCourseAttendance::where('student_id', $student->id)
+                    ->where('session_id', $session->id)
+                    ->whereIn('course_id', $registrations->pluck('course_id'))
+                    ->selectRaw("COUNT(*) as total, SUM(CASE WHEN status = 'present' THEN 1 ELSE 0 END) as attended")
+                    ->first();
+
+                $totalLectures = (int) ($attStats->total ?? 0);
+                $attendedLectures = (int) ($attStats->attended ?? 0);
+
+                if ($totalLectures > 0) {
+                    $rate = round(($attendedLectures / $totalLectures) * 100, 1);
+                    if ($rate < $minPct) {
+                        return [
+                            'error' => "Your lecture attendance ({$rate}%) is below the required {$minPct}% minimum for exam card clearance.",
+                            'status' => 403,
+                        ];
+                    }
                 }
             }
         }

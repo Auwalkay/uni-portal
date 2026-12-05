@@ -245,6 +245,9 @@ class ExamScheduleController extends Controller
                 'search' => $search,
             ],
             'isPublished' => filter_var(\App\Models\SystemSetting::get('publish_exam_timetable', false), FILTER_VALIDATE_BOOLEAN),
+            'enableExamCardDownload' => filter_var(\App\Models\SystemSetting::get('enable_exam_card_download', true), FILTER_VALIDATE_BOOLEAN),
+            'enforceAttendanceForDocket' => filter_var(\App\Models\SystemSetting::get('enforce_attendance_for_exam_docket', false), FILTER_VALIDATE_BOOLEAN),
+            'attendanceMinPercentage' => (int) \App\Models\SystemSetting::get('attendance_exam_docket_min_percentage', 75),
             'canManageExams' => $canManageExams,
             'canCreateExams' => $this->canCreateExams(),
         ]);
@@ -349,7 +352,7 @@ class ExamScheduleController extends Controller
         }
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title' => 'nullable|string|max:255',
             'session_id' => 'required|exists:academic_sessions,id',
             'semester_id' => 'required|exists:semesters,id',
             'exam_type' => 'nullable|string|max:50',
@@ -358,6 +361,13 @@ class ExamScheduleController extends Controller
             'instructions' => 'nullable|string',
         ]);
 
+        $session = Session::findOrFail($validated['session_id']);
+        $semester = Semester::findOrFail($validated['semester_id']);
+        $semesterLabel = stripos($semester->name, 'semester') !== false
+            ? $semester->name
+            : "{$semester->name} Semester";
+
+        $validated['title'] = trim("{$session->name} {$semesterLabel} Examinations");
         $validated['reference_id'] = 'EXM-'.strtoupper(substr(uniqid(), -6));
         $validated['created_by'] = auth()->id();
         $validated['is_published'] = false;
@@ -377,7 +387,7 @@ class ExamScheduleController extends Controller
         }
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title' => 'nullable|string|max:255',
             'session_id' => 'required|exists:academic_sessions,id',
             'semester_id' => 'required|exists:semesters,id',
             'exam_type' => 'nullable|string|max:50',
@@ -385,6 +395,14 @@ class ExamScheduleController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'instructions' => 'nullable|string',
         ]);
+
+        $session = Session::findOrFail($validated['session_id']);
+        $semester = Semester::findOrFail($validated['semester_id']);
+        $semesterLabel = stripos($semester->name, 'semester') !== false
+            ? $semester->name
+            : "{$semester->name} Semester";
+
+        $validated['title'] = trim("{$session->name} {$semesterLabel} Examinations");
 
         $exam->update($validated);
 
@@ -431,6 +449,74 @@ class ExamScheduleController extends Controller
         \Illuminate\Support\Facades\Cache::forget('open_docket_exams_list');
 
         $msg = $exam->docket_printing_enabled ? 'Docket printing enabled.' : 'Docket printing disabled.';
+
+        return back()->with('success', $msg);
+    }
+
+    public function toggleAttendanceClearance(Request $request, Exam $exam)
+    {
+        if (! $this->canManageExams()) {
+            abort(403, 'Unauthorized to change exam attendance clearance.');
+        }
+
+        $validated = $request->validate([
+            'min_attendance_percentage' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        $newState = ! $exam->enforce_attendance_clearance;
+        $exam->update([
+            'enforce_attendance_clearance' => $newState,
+            'min_attendance_percentage' => $validated['min_attendance_percentage'] ?? $exam->min_attendance_percentage ?? 75,
+        ]);
+
+        \Illuminate\Support\Facades\Cache::forget('open_docket_exams_list');
+
+        $msg = $newState
+            ? "Attendance clearance enabled ({$exam->min_attendance_percentage}% minimum) for {$exam->title}."
+            : "Attendance clearance disabled for {$exam->title}.";
+
+        return back()->with('success', $msg);
+    }
+
+    public function toggleGlobalAttendanceClearance(Request $request)
+    {
+        if (! $this->canManageExams()) {
+            abort(403, 'Unauthorized to change global exam attendance clearance.');
+        }
+
+        $validated = $request->validate([
+            'enabled' => 'required|boolean',
+            'min_percentage' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        \App\Models\SystemSetting::set('enforce_attendance_for_exam_docket', $validated['enabled'] ? '1' : '0');
+        if (isset($validated['min_percentage'])) {
+            \App\Models\SystemSetting::set('attendance_exam_docket_min_percentage', (string) $validated['min_percentage']);
+        }
+        AcademicCacheService::clearAll();
+
+        $msg = $validated['enabled']
+            ? 'Global lecture attendance clearance enabled for exam dockets.'
+            : 'Global lecture attendance clearance disabled for exam dockets.';
+
+        return back()->with('success', $msg);
+    }
+
+    public function toggleGlobalDocketAccess(Request $request)
+    {
+        if (! $this->canManageExams()) {
+            abort(403, 'Unauthorized to change global exam docket access.');
+        }
+
+        $current = filter_var(\App\Models\SystemSetting::get('enable_exam_card_download', true), FILTER_VALIDATE_BOOLEAN);
+        $next = ! $current;
+
+        \App\Models\SystemSetting::set('enable_exam_card_download', $next ? '1' : '0');
+        AcademicCacheService::clearAll();
+
+        $msg = $next
+            ? 'Student exam docket access enabled.'
+            : 'Student exam docket access disabled.';
 
         return back()->with('success', $msg);
     }

@@ -13,6 +13,9 @@ Route::middleware(['permission:manage_exams|view_exams|create_exams|edit_exams|d
     Route::delete('exams/exercises/{exam}', [ExamScheduleController::class, 'destroyExam'])->name('exams.exercises.destroy')->middleware('permission:manage_exams|delete_exams');
     Route::post('exams/exercises/{exam}/toggle-publish', [ExamScheduleController::class, 'togglePublishExam'])->name('exams.exercises.toggle_publish')->middleware('permission:manage_exams|publish_exams');
     Route::post('exams/exercises/{exam}/toggle-docket', [ExamScheduleController::class, 'toggleDocketExam'])->name('exams.exercises.toggle_docket')->middleware('permission:manage_exams|publish_exams');
+    Route::post('exams/exercises/{exam}/toggle-attendance-clearance', [ExamScheduleController::class, 'toggleAttendanceClearance'])->name('exams.exercises.toggle_attendance')->middleware('permission:manage_exams|publish_exams');
+    Route::post('exams/toggle-global-attendance', [ExamScheduleController::class, 'toggleGlobalAttendanceClearance'])->name('exams.toggle_global_attendance')->middleware('permission:manage_exams|publish_exams');
+    Route::post('exams/toggle-global-docket', [ExamScheduleController::class, 'toggleGlobalDocketAccess'])->name('exams.toggle_global_docket')->middleware('permission:manage_exams|publish_exams');
     Route::get('exams/create', [ExamScheduleController::class, 'create'])->name('exams.create')->middleware('permission:manage_exams|create_exams');
     Route::get('exams/scanner', [ExamScheduleController::class, 'scanner'])->name('exams.scanner')->middleware('permission:manage_exams|scan_exam_cards|mark_exam_attendance');
     Route::get('exams/incidents', [ExamScheduleController::class, 'incidentsIndex'])->name('exams.incidents.index')->middleware('permission:manage_exams|log_exam_incidents');

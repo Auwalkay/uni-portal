@@ -40,7 +40,11 @@ class ExamDocketController extends Controller
             ->when($currentSemester, fn ($q) => $q->where('semester_id', $currentSemester->id))
             ->exists();
 
-        $isExamPublished = $globalPublished || $hasPublishedExercise || \App\Models\Exam::where('is_published', true)->exists();
+        $hasSchedulesForSemester = $currentSession && $currentSemester
+            ? ExamSchedule::where('session_id', $currentSession->id)->where('semester_id', $currentSemester->id)->exists()
+            : false;
+
+        $isExamPublished = $hasPublishedExercise || ($globalPublished && $hasSchedulesForSemester);
 
         // 1. Registered Courses for Student (Current Semester Only)
         $registrations = CourseRegistration::where('student_id', $student->id)
@@ -121,9 +125,18 @@ class ExamDocketController extends Controller
             $isFeeCleared = ($pendingInvoicesCount === 0 && $hasSchoolFeeCleared);
         }
 
-        // 4. Attendance Clearance Check (If Enforced)
-        $enforceAttendance = filter_var(\App\Models\SystemSetting::get('enforce_attendance_for_exam_docket', false), FILTER_VALIDATE_BOOLEAN);
-        $minAttendanceRate = (float) \App\Models\SystemSetting::get('attendance_exam_docket_min_percentage', 75);
+        // 4. Attendance Clearance Check (Global setting or per-exercise toggle)
+        $activeExam = \App\Models\Exam::when($currentSession, fn ($q) => $q->where('session_id', $currentSession->id))
+            ->when($currentSemester, fn ($q) => $q->where('semester_id', $currentSemester->id))
+            ->latest()
+            ->first();
+
+        $globalEnforceAttendance = filter_var(\App\Models\SystemSetting::get('enforce_attendance_for_exam_docket', false), FILTER_VALIDATE_BOOLEAN);
+        $examEnforceAttendance = (bool) ($activeExam?->enforce_attendance_clearance ?? false);
+        $enforceAttendance = $globalEnforceAttendance || $examEnforceAttendance;
+        $minAttendanceRate = $examEnforceAttendance
+            ? (float) ($activeExam->min_attendance_percentage ?? 75)
+            : (float) \App\Models\SystemSetting::get('attendance_exam_docket_min_percentage', 75);
         $isAttendanceCleared = true;
         $attendanceRate = null;
 
@@ -158,6 +171,9 @@ class ExamDocketController extends Controller
         $verifyUrl = route('admin.exams.verify_pass', $docketToken);
         $qrCodeUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=' . urlencode($docketToken);
 
+        $globalDocketEnabled = filter_var(\App\Models\SystemSetting::get('enable_exam_card_download', true), FILTER_VALIDATE_BOOLEAN);
+        $docketAccessEnabled = $globalDocketEnabled && ($activeExam ? (bool) $activeExam->docket_printing_enabled : true);
+
         return Inertia::render('Student/Exams/Docket', [
             'student' => [
                 'id' => $student->id,
@@ -184,11 +200,13 @@ class ExamDocketController extends Controller
                 'min_attendance_rate' => $minAttendanceRate,
                 'registered_courses_count' => $registeredCourseIds->count(),
                 'pending_invoices_count' => $pendingInvoicesCount,
+                'docket_printing_enabled' => $activeExam ? (bool) $activeExam->docket_printing_enabled : true,
             ],
             'verificationQrData' => $verificationQrData,
             'qrCodeUrl' => $qrCodeUrl,
             'docketToken' => $docketToken,
             'isPublished' => $isExamPublished,
+            'docketAccessEnabled' => $docketAccessEnabled,
         ]);
     }
 }

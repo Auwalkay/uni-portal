@@ -37,11 +37,13 @@ interface Props {
         min_attendance_rate?: number;
         registered_courses_count: number;
         pending_invoices_count: number;
+        docket_printing_enabled?: boolean;
     };
     verificationQrData: string;
     qrCodeUrl?: string;
     docketToken: string;
     isPublished?: boolean;
+    docketAccessEnabled?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -75,6 +77,17 @@ const downloadPdfCard = () => {
                 </p>
             </div>
 
+            <!-- If Exam Docket Access is Disabled by Admin / Exams Office -->
+            <div v-else-if="docketAccessEnabled === false" class="py-16 text-center text-slate-500 bg-white dark:bg-slate-900 rounded-2xl p-8 border border-rose-200 dark:border-rose-900/50 shadow-xl print:hidden space-y-4">
+                <div class="w-16 h-16 bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 rounded-full flex items-center justify-center mx-auto border border-rose-200 dark:border-rose-800">
+                    <Lock class="w-8 h-8" />
+                </div>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-slate-50">Exam Docket Access Disabled</h2>
+                <p class="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto leading-relaxed">
+                    Access to the Examination Clearance &amp; Docket Pass is currently disabled by the administration. Please check back later or contact the Exams Office.
+                </p>
+            </div>
+
             <template v-else>
                 <!-- Header (Hidden on Print) -->
                 <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
@@ -105,13 +118,21 @@ const downloadPdfCard = () => {
                         </select>
 
                         <Button 
-                            v-if="clearance.is_cleared" 
+                            v-if="clearance.is_cleared && clearance.docket_printing_enabled !== false" 
                             class="bg-[#000a29] hover:bg-[#000a29]/90 text-white shadow-sm font-semibold gap-2"
                             @click="downloadPdfCard"
                         >
                             <Download class="w-4 h-4" />
                             <span>Download PDF</span>
                         </Button>
+                        <Badge
+                            v-else-if="clearance.is_cleared && clearance.docket_printing_enabled === false"
+                            variant="outline"
+                            class="border-rose-300 bg-rose-50 text-rose-700 px-3 py-1.5 text-xs font-semibold gap-1.5"
+                        >
+                            <Lock class="w-3.5 h-3.5" />
+                            <span>Exam Card Download Disabled</span>
+                        </Badge>
                     </div>
                 </div>
 
