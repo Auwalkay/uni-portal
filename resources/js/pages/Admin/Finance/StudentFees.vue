@@ -94,6 +94,7 @@ const selectedFaculty = ref(props.filters.faculty_id || 'ALL');
 const selectedDept = ref(props.filters.department_id || 'ALL');
 const selectedLevel = ref(props.filters.level || 'ALL');
 const selectedStatus = ref(props.filters.status || 'ALL');
+const selectedScholarship = ref(props.filters.scholarship_id || 'ALL');
 const searchQuery = ref(props.filters.search || '');
 const sortBy = ref(props.filters.sort_by || 'name');
 const sortOrder = ref(props.filters.sort_order || 'asc');
@@ -109,6 +110,7 @@ const updateFilters = () => {
         department_id: selectedDept.value === 'ALL' ? '' : selectedDept.value,
         level: selectedLevel.value === 'ALL' ? '' : selectedLevel.value,
         status: selectedStatus.value === 'ALL' ? '' : selectedStatus.value,
+        scholarship_id: selectedScholarship.value === 'ALL' ? '' : selectedScholarship.value,
         search: searchQuery.value,
         sort_by: sortBy.value,
         sort_order: sortOrder.value,
@@ -135,7 +137,7 @@ watch(searchQuery, () => {
     timeout = setTimeout(updateFilters, 500);
 });
 
-watch([selectedSession, selectedFeeType, selectedFaculty, selectedDept, selectedLevel, selectedStatus, sortBy, sortOrder, perPage], () => {
+watch([selectedSession, selectedFeeType, selectedFaculty, selectedDept, selectedLevel, selectedStatus, selectedScholarship, sortBy, sortOrder, perPage], () => {
     updateFilters();
 });
 
@@ -393,6 +395,21 @@ const getStatusBadge = (status: string) => {
                         <SelectContent>
                             <SelectItem value="ALL">All Levels</SelectItem>
                             <SelectItem v-for="l in levels" :key="l" :value="l">{{ l }}</SelectItem>
+                        </SelectContent>
+                    </Select>
+                </div>
+
+                <div class="w-48">
+                    <Label class="text-[10px] font-black uppercase text-slate-400 tracking-wider mb-1.5 block">Scholarship</Label>
+                    <Select v-model="selectedScholarship">
+                        <SelectTrigger class="w-full h-12 border-none bg-white rounded-xl shadow-sm font-bold text-sm">
+                            <SelectValue placeholder="All Scholarships" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="ALL">All Students</SelectItem>
+                            <SelectItem value="ANY">On Any Scholarship</SelectItem>
+                            <SelectItem value="NONE">No Scholarship</SelectItem>
+                            <SelectItem v-for="sch in scholarships" :key="sch.id" :value="sch.id">{{ sch.name }}</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>

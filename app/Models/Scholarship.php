@@ -31,6 +31,7 @@ class Scholarship extends Model
         'covers_hostel_fees',
         'covers_all_expenses',
         'waives_late_fees',
+        'allow_fee_before_fine',
         'excluded_fee_type_ids',
         'is_active',
     ];
@@ -41,6 +42,7 @@ class Scholarship extends Model
         'covers_hostel_fees' => 'boolean',
         'covers_all_expenses' => 'boolean',
         'waives_late_fees' => 'boolean',
+        'allow_fee_before_fine' => 'boolean',
         'excluded_fee_type_ids' => 'array',
         'is_active' => 'boolean',
     ];

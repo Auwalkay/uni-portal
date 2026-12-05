@@ -45,6 +45,7 @@ class ScholarshipController extends Controller
             'covers_hostel_fees' => 'required|boolean',
             'covers_all_expenses' => 'nullable|boolean',
             'waives_late_fees' => 'nullable|boolean',
+            'allow_fee_before_fine' => 'nullable|boolean',
             'excluded_fee_type_ids' => 'nullable|array',
             'excluded_fee_type_ids.*' => 'exists:fee_types,id',
             'is_active' => 'required|boolean',
@@ -52,6 +53,7 @@ class ScholarshipController extends Controller
 
         $validated['covers_all_expenses'] = (bool) ($validated['covers_all_expenses'] ?? false);
         $validated['waives_late_fees'] = array_key_exists('waives_late_fees', $validated) ? (bool) $validated['waives_late_fees'] : true;
+        $validated['allow_fee_before_fine'] = (bool) ($validated['allow_fee_before_fine'] ?? false);
 
         if ($validated['type'] === 'fixed') {
             $validated['percentage'] = 0;
@@ -85,6 +87,7 @@ class ScholarshipController extends Controller
             'covers_hostel_fees' => 'required|boolean',
             'covers_all_expenses' => 'nullable|boolean',
             'waives_late_fees' => 'nullable|boolean',
+            'allow_fee_before_fine' => 'nullable|boolean',
             'excluded_fee_type_ids' => 'nullable|array',
             'excluded_fee_type_ids.*' => 'exists:fee_types,id',
             'is_active' => 'required|boolean',
@@ -92,6 +95,7 @@ class ScholarshipController extends Controller
 
         $validated['covers_all_expenses'] = (bool) ($validated['covers_all_expenses'] ?? false);
         $validated['waives_late_fees'] = array_key_exists('waives_late_fees', $validated) ? (bool) $validated['waives_late_fees'] : true;
+        $validated['allow_fee_before_fine'] = (bool) ($validated['allow_fee_before_fine'] ?? false);
 
         if ($validated['type'] === 'fixed') {
             $validated['percentage'] = 0;

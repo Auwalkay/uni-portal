@@ -50,10 +50,11 @@ const props = defineProps<{
         }>;
     };
     admin_charge_splittable: boolean;
+    allow_fee_before_fine?: boolean;
 }>();
 
 const isPaymentModalOpen = ref(false);
-const paymentOption = ref('full');
+const paymentOption = ref<'full' | 'half' | 'fees_only'>('full');
 const hasAgreedToPolicy = ref(false);
 const requeryingPaymentId = ref<string | null>(null);
 
@@ -140,11 +141,36 @@ const minPaymentAmount = computed(() => {
     return minPayment;
 });
 
+const lateFineTotal = computed(() => {
+    return (props.invoice.items || [])
+        .filter((i: any) => {
+            const d = String(i.description || '').toLowerCase();
+            return d.includes('late payment fine') || d.includes('second semester late payment penalty');
+        })
+        .reduce((sum: number, i: any) => sum + parseFloat(String(i.amount || 0)), 0);
+});
+
+const feesRemaining = computed(() => {
+    const feesCharged = Math.max(0, parseFloat(String(props.invoice.amount)) - lateFineTotal.value);
+    return Math.max(0, feesCharged - parseFloat(String(props.invoice.paid_amount || 0)));
+});
+
+const canPayFeesOnly = computed(() => {
+    return Boolean(
+        props.allow_fee_before_fine &&
+            props.invoice.type === 'school_fee' &&
+            lateFineTotal.value > 0.01 &&
+            feesRemaining.value > 0.01 &&
+            feesRemaining.value < fullBalance.value - 0.01
+    );
+});
+
 const installmentAmount = computed(() => {
     return Math.min(minPaymentAmount.value, fullBalance.value);
 });
 
 const activePaymentAmount = computed(() => {
+    if (paymentOption.value === 'fees_only') return feesRemaining.value;
     return paymentOption.value === 'half' ? installmentAmount.value : fullBalance.value;
 });
 
@@ -401,6 +427,18 @@ const submitPayment = () => {
                             </Label>
                         </div>
                         
+                        <div v-if="canPayFeesOnly">
+                            <RadioGroupItem id="fees-only-show" value="fees_only" class="peer sr-only" />
+                            <Label
+                                for="fees-only-show"
+                                class="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-3 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer text-center"
+                            >
+                                <span class="mb-1 text-sm font-semibold">Pay Fees Only</span>
+                                <span class="text-xs text-muted-foreground">Excl. late fine (pay fine later)</span>
+                                <span class="mt-1.5 text-base font-bold font-mono">{{ formatCurrency(feesRemaining) }}</span>
+                            </Label>
+                        </div>
+
                         <div v-if="canPayHalf">
                             <RadioGroupItem id="half-show" value="half" class="peer sr-only" />
                             <Label

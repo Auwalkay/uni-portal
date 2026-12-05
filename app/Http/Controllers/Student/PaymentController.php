@@ -131,6 +131,7 @@ class PaymentController extends Controller
         return Inertia::render('Student/Finance/ShowInvoice', [
             'invoice' => $invoice,
             'admin_charge_splittable' => (bool) \App\Models\SystemSetting::get('admin_charge_splittable', true),
+            'allow_fee_before_fine' => (bool) (Auth::user()->student?->scholarship?->allow_fee_before_fine),
         ]);
     }
 
@@ -299,7 +300,21 @@ class PaymentController extends Controller
         $isFullPayment = abs($amountToPay - $balance) < 0.01;
         $totalPaidIfSuccessful = (float) $invoice->paid_amount + $amountToPay;
 
-        if (! $isFullPayment) {
+        $lateFineTotal = (float) $invoice->items()
+            ->where(function ($q) {
+                $q->where('description', 'like', '%Late Payment Fine%')
+                    ->orWhere('description', 'like', '%Second Semester Late Payment Penalty%');
+            })
+            ->sum('amount');
+        $feesChargedTotal = max(0.0, (float) $invoice->amount - $lateFineTotal);
+        $feesRemaining = max(0.0, $feesChargedTotal - (float) $invoice->paid_amount);
+        $allowFeeBeforeFine = (bool) ($student->scholarship?->allow_fee_before_fine);
+        $isFeesOnlyPayment = $isSchoolFee
+            && $allowFeeBeforeFine
+            && $feesRemaining > 0.01
+            && abs($amountToPay - $feesRemaining) < 0.01;
+
+        if (! $isFullPayment && ! $isFeesOnlyPayment) {
             if ($totalPaidIfSuccessful < $minUpfront) {
                 return back()->with('error', 'Minimum required upfront payment is '.number_format($minUpfront).'. You have only paid '.number_format($invoice->paid_amount).'.');
             }
