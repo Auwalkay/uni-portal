@@ -40,6 +40,7 @@ class SyncLateFeeInvoicesJob implements ShouldQueue, ShouldBeUnique
         }
 
         $result = $feeService->syncLateFeeOnUnpaidInvoices($session);
+        $secondSemResult = $feeService->syncSecondSemesterPenaltyOnInvoices($session);
 
         if (function_exists('activity')) {
             $logger = activity('finance')
@@ -48,15 +49,19 @@ class SyncLateFeeInvoicesJob implements ShouldQueue, ShouldBeUnique
                     'session_id' => $session->id,
                     'session_name' => $session->name,
                     'late_fee_amount' => (float) ($session->late_fee_amount ?? 0),
-                    'updated_count' => $result['updated'],
-                    'added_count' => $result['added'],
+                    'updated_count' => $result['updated'] + $secondSemResult['updated'],
+                    'added_count' => $result['added'] + $secondSemResult['added'],
+                    'second_semester_updated_count' => $secondSemResult['updated'],
+                    'second_semester_added_count' => $secondSemResult['added'],
                 ]);
 
             if ($this->actorId && ($actor = User::find($this->actorId))) {
                 $logger->causedBy($actor);
             }
 
-            $logger->log("Synced late payment fees for {$session->name} ({$result['updated']} updated, {$result['added']} added)");
+            $totalUpdated = $result['updated'] + $secondSemResult['updated'];
+            $totalAdded = $result['added'] + $secondSemResult['added'];
+            $logger->log("Synced late payment fees for {$session->name} ({$totalUpdated} updated, {$totalAdded} added)");
         }
     }
 }

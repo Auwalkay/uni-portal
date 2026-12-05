@@ -25,10 +25,15 @@ class ExamSchedule extends Model
         'max_capacity',
         'instructions',
         'created_by',
+        'scripts_collected',
+        'reconciled_by',
+        'reconciled_at',
+        'reconciliation_notes',
     ];
 
     protected $casts = [
         'exam_date' => 'date',
+        'reconciled_at' => 'datetime',
     ];
 
     public function exam()
@@ -74,5 +79,10 @@ class ExamSchedule extends Model
     public function attendances()
     {
         return $this->hasMany(ExamAttendance::class);
+    }
+
+    public function reconciler()
+    {
+        return $this->belongsTo(User::class, 'reconciled_by');
     }
 }

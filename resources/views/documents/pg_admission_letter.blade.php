@@ -191,8 +191,10 @@
         }
 
         .signature-img {
-            width: 105px;
+            width: 120px;
+            max-height: 48px;
             height: auto;
+            object-fit: contain;
             margin-bottom: 2px;
         }
 
@@ -249,10 +251,16 @@
         $logoBase64 = file_exists($logoPath) ? base64_encode(file_get_contents($logoPath)) : null;
 
         $spgsSigBase64 = null;
-        foreach (['images/spgs_secretary_signature.png', 'images/spgs_secretary_signature.jpeg', 'images/spgs_secretary_signature.jpg'] as $sigCandidate) {
+        $spgsSigMime = 'image/png';
+        foreach ([
+            'images/spgs_secretary_signature.png' => 'image/png',
+            'images/spgs_secretary_signature.jpeg' => 'image/jpeg',
+            'images/spgs_secretary_signature.jpg' => 'image/jpeg',
+        ] as $sigCandidate => $mime) {
             $candidatePath = public_path($sigCandidate);
             if (file_exists($candidatePath)) {
                 $spgsSigBase64 = base64_encode(file_get_contents($candidatePath));
+                $spgsSigMime = $mime;
                 break;
             }
         }
@@ -474,7 +482,7 @@
         <div class="signature-box">
             <div style="margin-bottom: 6px;"><strong>Yours faithfully,</strong></div>
             @if($spgsSigBase64)
-                <img src="data:image/png;base64,{{ $spgsSigBase64 }}" class="signature-img" alt="SPGS Secretary Signature">
+                <img src="data:{{ $spgsSigMime }};base64,{{ $spgsSigBase64 }}" class="signature-img" alt="SPGS Secretary Signature">
             @else
                 <div class="signature-line"></div>
             @endif

@@ -31,13 +31,21 @@ class StudentController extends Controller
 
     public function create()
     {
+        $ugSessions = AcademicCacheService::getSessions()
+            ->filter(fn ($s) => strtoupper((string) ($s->academic_stream ?? 'UG')) !== 'PG')
+            ->values();
+
+        $ugProgrammes = AcademicCacheService::getProgrammes()
+            ->filter(fn ($p) => strtoupper((string) ($p->academic_stream ?? 'UG')) !== 'PG')
+            ->values();
+
         return Inertia::render('Admin/Students/Create', [
-            'sessions' => AcademicCacheService::getSessions(),
+            'sessions' => $ugSessions,
             'faculties' => AcademicCacheService::getFaculties(),
-            'programmes' => AcademicCacheService::getProgrammes(),
+            'programmes' => $ugProgrammes,
             'states' => AcademicCacheService::getStates(),
-            'levels' => ['100', '200', '300', '400', '500', '700', '800', '900'],
-            'entry_modes' => ['UTME', 'Direct Entry', 'Transfer', 'Postgraduate'],
+            'levels' => ['100', '200', '300', '400', '500', '600'],
+            'entry_modes' => ['UTME', 'Direct Entry', 'Transfer'],
             'scholarships' => AcademicCacheService::getScholarships(),
         ]);
     }
@@ -506,7 +514,8 @@ class StudentController extends Controller
                 'can_view' => $canViewUgStudents || $canViewPgStudents || $user->can('view_department_students') || $user->can('view_faculty_students') || $user->hasRole(['dean', 'hod']),
                 'can_view_ug' => $canViewUgStudents,
                 'can_view_pg' => $canViewPgStudents,
-                'can_create' => $user->can('create_students') || $user->can('admit_students') || $user->can('admit_pg_students') || $user->hasRole(['admin', 'admission_director']),
+                'can_create' => $user->can('create_students') || $user->can('admit_students') || $user->hasRole(['admin', 'admission_director']),
+                'can_create_pg' => $user->can('create_students') || $user->can('admit_pg_students') || $user->can('manage_postgraduate_school') || $user->hasRole(['admin', 'super_admin', 'dean_spgs']),
                 'can_edit' => $user->can('edit_students') || $user->hasRole(['admin', 'admission_director']),
                 'can_delete' => $user->can('delete_students') || $user->hasRole('admin'),
                 'can_import' => $user->can('import_students') || $user->can('create_students') || $user->hasRole(['admin', 'admission_director']),

@@ -32,6 +32,9 @@ interface Session {
     school_fee_payment_enabled: boolean;
     late_payment_deadline: string | null;
     late_fee_amount: number;
+    second_semester_late_payment_deadline?: string | null;
+    second_semester_late_fee_type?: 'fixed' | 'percentage';
+    second_semester_late_fee_amount?: number;
     semesters: any[];
 }
 
@@ -71,6 +74,9 @@ const settingsForm = useForm({
     school_fee_payment_enabled: props.session.school_fee_payment_enabled === undefined ? true : !!props.session.school_fee_payment_enabled,
     late_payment_deadline: formatDateForInput(props.session.late_payment_deadline),
     late_fee_amount: props.session.late_fee_amount || 0,
+    second_semester_late_payment_deadline: formatDateForInput(props.session.second_semester_late_payment_deadline || null),
+    second_semester_late_fee_type: (props.session.second_semester_late_fee_type || 'fixed') as 'fixed' | 'percentage',
+    second_semester_late_fee_amount: props.session.second_semester_late_fee_amount || 0,
     sync_unpaid_invoices: true,
 });
 
@@ -436,15 +442,53 @@ if (typeof route !== 'function') {
                                 <p class="text-sm text-muted-foreground">The fine amount applied to school fee invoices after the deadline passes.</p>
                                 <Input type="number" step="0.01" min="0" v-model="settingsForm.late_fee_amount" class="max-w-md" placeholder="e.g. 125000.00" />
                             </div>
+                            <Separator />
+                            <div class="space-y-4">
+                                <div>
+                                    <h4 class="text-base font-semibold">Second Semester Penalty (Partial &amp; Pending Invoices)</h4>
+                                    <p class="text-sm text-muted-foreground">Applies in Second Semester to returning students with pending or partial school fee invoices (excludes freshers and waived scholarships).</p>
+                                </div>
+                                <div class="grid gap-4 sm:grid-cols-3">
+                                    <div class="grid gap-2">
+                                        <Label class="text-sm font-medium">2nd Semester Deadline</Label>
+                                        <Input type="datetime-local" v-model="settingsForm.second_semester_late_payment_deadline" />
+                                    </div>
+                                    <div class="grid gap-2">
+                                        <Label class="text-sm font-medium">Penalty Type</Label>
+                                        <Select v-model="settingsForm.second_semester_late_fee_type">
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select type" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="fixed">Flat Amount (NGN)</SelectItem>
+                                                <SelectItem value="percentage">Percentage (%) of Balance</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    <div class="grid gap-2">
+                                        <Label class="text-sm font-medium">
+                                            {{ settingsForm.second_semester_late_fee_type === 'percentage' ? 'Penalty Rate (%)' : 'Penalty Amount (NGN)' }}
+                                        </Label>
+                                        <Input
+                                            type="number"
+                                            step="0.01"
+                                            min="0"
+                                            :max="settingsForm.second_semester_late_fee_type === 'percentage' ? 100 : undefined"
+                                            v-model="settingsForm.second_semester_late_fee_amount"
+                                            :placeholder="settingsForm.second_semester_late_fee_type === 'percentage' ? 'e.g. 10' : 'e.g. 25000.00'"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
                             <div class="flex items-center space-x-2 pt-2">
                                 <Switch id="sync_unpaid_invoices" :checked="settingsForm.sync_unpaid_invoices" @update:checked="settingsForm.sync_unpaid_invoices = $event" />
                                 <Label for="sync_unpaid_invoices" class="text-sm font-medium cursor-pointer">
-                                    Also update all existing unpaid (pending) school fee invoices with this late fine
+                                    Also update all existing unpaid (pending &amp; partial) school fee invoices with applicable fines
                                 </Label>
                             </div>
                         </CardContent>
                         <CardFooter class="bg-muted/20 border-t p-4 flex flex-wrap gap-2 justify-end">
-                            <Button type="button" variant="outline" @click="syncLateFeesNow" :disabled="settingsForm.processing || Number(settingsForm.late_fee_amount) <= 0">
+                            <Button type="button" variant="outline" @click="syncLateFeesNow" :disabled="settingsForm.processing || (Number(settingsForm.late_fee_amount) <= 0 && Number(settingsForm.second_semester_late_fee_amount) <= 0)">
                                 Re-sync Unpaid Invoices
                             </Button>
                             <Button @click="saveSettings" :disabled="settingsForm.processing">

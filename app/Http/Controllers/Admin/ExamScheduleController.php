@@ -245,6 +245,9 @@ class ExamScheduleController extends Controller
                 'search' => $search,
             ],
             'isPublished' => filter_var(\App\Models\SystemSetting::get('publish_exam_timetable', false), FILTER_VALIDATE_BOOLEAN),
+            'enableExamCardDownload' => filter_var(\App\Models\SystemSetting::get('enable_exam_card_download', true), FILTER_VALIDATE_BOOLEAN),
+            'enforceAttendanceForDocket' => filter_var(\App\Models\SystemSetting::get('enforce_attendance_for_exam_docket', false), FILTER_VALIDATE_BOOLEAN),
+            'attendanceMinPercentage' => (int) \App\Models\SystemSetting::get('attendance_exam_docket_min_percentage', 75),
             'canManageExams' => $canManageExams,
             'canCreateExams' => $this->canCreateExams(),
         ]);
@@ -313,12 +316,19 @@ class ExamScheduleController extends Controller
             ->get();
 
         $conflicts = $canManageExams ? $this->examService->detectVenueConflicts($exam->session_id, $exam->semester_id) : [];
+        $allConflicts = $canManageExams ? $this->examService->detectAllConflicts($exam->session_id, $exam->semester_id) : [
+            'venue_conflicts' => [],
+            'invigilator_conflicts' => [],
+            'student_conflicts' => [],
+            'capacity_warnings' => [],
+        ];
 
         return Inertia::render('Admin/Exams/Show', [
             'exam' => $exam,
             'schedules' => $schedules,
             'incidents' => $incidents,
             'conflicts' => $conflicts,
+            'allConflicts' => $allConflicts,
             'sessions' => AcademicCacheService::getSessions(),
             'semesters' => AcademicCacheService::getSemesters(),
             'departments' => AcademicCacheService::getAcademicDepartments(),
@@ -342,7 +352,7 @@ class ExamScheduleController extends Controller
         }
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title' => 'nullable|string|max:255',
             'session_id' => 'required|exists:academic_sessions,id',
             'semester_id' => 'required|exists:semesters,id',
             'exam_type' => 'nullable|string|max:50',
@@ -351,6 +361,13 @@ class ExamScheduleController extends Controller
             'instructions' => 'nullable|string',
         ]);
 
+        $session = Session::findOrFail($validated['session_id']);
+        $semester = Semester::findOrFail($validated['semester_id']);
+        $semesterLabel = stripos($semester->name, 'semester') !== false
+            ? $semester->name
+            : "{$semester->name} Semester";
+
+        $validated['title'] = trim("{$session->name} {$semesterLabel} Examinations");
         $validated['reference_id'] = 'EXM-'.strtoupper(substr(uniqid(), -6));
         $validated['created_by'] = auth()->id();
         $validated['is_published'] = false;
@@ -370,7 +387,7 @@ class ExamScheduleController extends Controller
         }
 
         $validated = $request->validate([
-            'title' => 'required|string|max:255',
+            'title' => 'nullable|string|max:255',
             'session_id' => 'required|exists:academic_sessions,id',
             'semester_id' => 'required|exists:semesters,id',
             'exam_type' => 'nullable|string|max:50',
@@ -378,6 +395,14 @@ class ExamScheduleController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'instructions' => 'nullable|string',
         ]);
+
+        $session = Session::findOrFail($validated['session_id']);
+        $semester = Semester::findOrFail($validated['semester_id']);
+        $semesterLabel = stripos($semester->name, 'semester') !== false
+            ? $semester->name
+            : "{$semester->name} Semester";
+
+        $validated['title'] = trim("{$session->name} {$semesterLabel} Examinations");
 
         $exam->update($validated);
 
@@ -428,6 +453,74 @@ class ExamScheduleController extends Controller
         return back()->with('success', $msg);
     }
 
+    public function toggleAttendanceClearance(Request $request, Exam $exam)
+    {
+        if (! $this->canManageExams()) {
+            abort(403, 'Unauthorized to change exam attendance clearance.');
+        }
+
+        $validated = $request->validate([
+            'min_attendance_percentage' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        $newState = ! $exam->enforce_attendance_clearance;
+        $exam->update([
+            'enforce_attendance_clearance' => $newState,
+            'min_attendance_percentage' => $validated['min_attendance_percentage'] ?? $exam->min_attendance_percentage ?? 75,
+        ]);
+
+        \Illuminate\Support\Facades\Cache::forget('open_docket_exams_list');
+
+        $msg = $newState
+            ? "Attendance clearance enabled ({$exam->min_attendance_percentage}% minimum) for {$exam->title}."
+            : "Attendance clearance disabled for {$exam->title}.";
+
+        return back()->with('success', $msg);
+    }
+
+    public function toggleGlobalAttendanceClearance(Request $request)
+    {
+        if (! $this->canManageExams()) {
+            abort(403, 'Unauthorized to change global exam attendance clearance.');
+        }
+
+        $validated = $request->validate([
+            'enabled' => 'required|boolean',
+            'min_percentage' => 'nullable|integer|min:1|max:100',
+        ]);
+
+        \App\Models\SystemSetting::set('enforce_attendance_for_exam_docket', $validated['enabled'] ? '1' : '0');
+        if (isset($validated['min_percentage'])) {
+            \App\Models\SystemSetting::set('attendance_exam_docket_min_percentage', (string) $validated['min_percentage']);
+        }
+        AcademicCacheService::clearAll();
+
+        $msg = $validated['enabled']
+            ? 'Global lecture attendance clearance enabled for exam dockets.'
+            : 'Global lecture attendance clearance disabled for exam dockets.';
+
+        return back()->with('success', $msg);
+    }
+
+    public function toggleGlobalDocketAccess(Request $request)
+    {
+        if (! $this->canManageExams()) {
+            abort(403, 'Unauthorized to change global exam docket access.');
+        }
+
+        $current = filter_var(\App\Models\SystemSetting::get('enable_exam_card_download', true), FILTER_VALIDATE_BOOLEAN);
+        $next = ! $current;
+
+        \App\Models\SystemSetting::set('enable_exam_card_download', $next ? '1' : '0');
+        AcademicCacheService::clearAll();
+
+        $msg = $next
+            ? 'Student exam docket access enabled.'
+            : 'Student exam docket access disabled.';
+
+        return back()->with('success', $msg);
+    }
+
     public function scanner(Request $request)
     {
         $canManageExams = $this->canManageExams();
@@ -461,6 +554,20 @@ class ExamScheduleController extends Controller
             ->orderBy('exam_date', 'asc')
             ->orderBy('start_time', 'asc')
             ->get();
+
+        $courseIds = $schedules->pluck('course_id')->filter()->unique();
+        if ($courseIds->isNotEmpty()) {
+            $regCounts = CourseRegistration::whereIn('course_id', $courseIds)
+                ->when($selectedSessionId, fn ($q) => $q->where('session_id', $selectedSessionId))
+                ->when($selectedSemesterId, fn ($q) => $q->where('semester_id', $selectedSemesterId))
+                ->selectRaw('course_id, COUNT(DISTINCT student_id) as count')
+                ->groupBy('course_id')
+                ->pluck('count', 'course_id');
+
+            $schedules->each(function ($schedule) use ($regCounts) {
+                $schedule->registered_students_count = (int) ($regCounts[$schedule->course_id] ?? 0);
+            });
+        }
 
         // Default to empty string if no course is explicitly selected (General Verification Mode)
         $activeScheduleId = $request->input('schedule_id', '');
@@ -1053,5 +1160,99 @@ class ExamScheduleController extends Controller
             new ExamCourseRosterExport($course->id, $sessionId, $semesterId),
             $fileName
         );
+    }
+
+    /**
+     * Download printable Hall Photo Attendance & Sign-In Sheet PDF for an exam schedule.
+     */
+    public function downloadAttendanceSheet(ExamSchedule $exam)
+    {
+        if (! $this->canManageExams()) {
+            $staff = Staff::where('user_id', auth()->id())->first();
+            $isInvigilator = $staff
+                ? ExamInvigilator::where('exam_schedule_id', $exam->id)->where('staff_id', $staff->id)->exists()
+                : false;
+
+            if (! $isInvigilator) {
+                abort(403, 'Unauthorized: You are not assigned to invigilate this exam schedule.');
+            }
+        }
+
+        $exam->load(['course', 'department', 'session', 'semester', 'invigilators.staff.user']);
+
+        $registrations = CourseRegistration::with([
+            'student.user:id,name',
+            'student.programme:id,name',
+        ])
+            ->where('course_id', $exam->course_id)
+            ->when($exam->session_id, fn ($q) => $q->where('session_id', $exam->session_id))
+            ->when($exam->semester_id, fn ($q) => $q->where('semester_id', $exam->semester_id))
+            ->get()
+            ->sortBy(fn ($reg) => $reg->student?->matriculation_number ?? '')
+            ->values();
+
+        $attendances = \App\Models\ExamAttendance::where('exam_schedule_id', $exam->id)
+            ->get()
+            ->keyBy('student_id');
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('documents.exam_attendance_sheet', [
+            'exam' => $exam,
+            'registrations' => $registrations,
+            'attendances' => $attendances,
+        ])->setOptions([
+            'defaultFont' => 'DejaVu Sans',
+            'isHtml5ParserEnabled' => true,
+            'isRemoteEnabled' => false,
+            'isFontSubsettingEnabled' => true,
+        ]);
+
+        $cleanCode = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($exam->course?->code ?? $exam->reference_id));
+        $cleanVenue = preg_replace('/[^A-Za-z0-9_-]/', '_', (string) ($exam->venue ?? 'Hall'));
+
+        return $pdf->download("Attendance_Sheet_{$cleanCode}_{$cleanVenue}.pdf");
+    }
+
+    /**
+     * Record end-of-exam answer script reconciliation against verified attendance.
+     */
+    public function reconcileScripts(Request $request, ExamSchedule $exam)
+    {
+        if (! $this->canManageExams()) {
+            $staff = Staff::where('user_id', auth()->id())->first();
+            $isInvigilator = $staff
+                ? ExamInvigilator::where('exam_schedule_id', $exam->id)->where('staff_id', $staff->id)->exists()
+                : false;
+
+            if (! $isInvigilator) {
+                abort(403, 'Unauthorized: Only Exams Office or assigned invigilators can reconcile scripts.');
+            }
+        }
+
+        $validated = $request->validate([
+            'scripts_collected' => 'required|integer|min:0|max:10000',
+            'reconciliation_notes' => 'nullable|string|max:1000',
+        ]);
+
+        $presentCount = $exam->attendances()->whereIn('status', ['present', 'late'])->count();
+
+        $exam->update([
+            'scripts_collected' => $validated['scripts_collected'],
+            'reconciled_by' => auth()->id(),
+            'reconciled_at' => now(),
+            'reconciliation_notes' => $validated['reconciliation_notes'] ?? null,
+        ]);
+
+        activity('exams')
+            ->causedBy(auth()->user())
+            ->performedOn($exam)
+            ->withProperties([
+                'scripts_collected' => $validated['scripts_collected'],
+                'verified_present' => $presentCount,
+                'variance' => $validated['scripts_collected'] - $presentCount,
+                'notes' => $validated['reconciliation_notes'] ?? null,
+            ])
+            ->log("Reconciled scripts for {$exam->reference_id}: {$validated['scripts_collected']} collected vs {$presentCount} present");
+
+        return back()->with('success', "Scripts reconciled: {$validated['scripts_collected']} script(s) logged against {$presentCount} verified candidate(s).");
     }
 }

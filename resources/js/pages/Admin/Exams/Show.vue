@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { 
     Calendar, Clock, Building, Building2, Plus, Search, Trash2, Edit3, ShieldAlert, 
     UserCheck, AlertTriangle, FileText, CheckCircle, Eye, EyeOff, Users,
-    LayoutList, CalendarRange, QrCode, ArrowLeft, Layers, Download
+    LayoutList, CalendarRange, QrCode, ArrowLeft, Layers, Download, ClipboardCheck
 } from 'lucide-vue-next';
 import { format } from 'date-fns';
 import { ref, computed } from 'vue';
@@ -25,6 +25,12 @@ interface Props {
     schedules: any[];
     incidents: any[];
     conflicts: any[];
+    allConflicts?: {
+        venue_conflicts: any[];
+        invigilator_conflicts: any[];
+        student_conflicts: any[];
+        capacity_warnings: any[];
+    };
     sessions: any[];
     semesters: any[];
     departments: any[];
@@ -181,6 +187,49 @@ const deleteSchedule = (id: string) => {
         router.delete(route('admin.exams.destroy', id));
     }
 };
+
+// Script Reconciliation Modal State
+const isReconcileModalOpen = ref(false);
+const selectedScheduleForReconcile = ref<any>(null);
+const reconcileForm = useForm({
+    scripts_collected: 0,
+    reconciliation_notes: '',
+});
+
+const openReconcileModal = (slot: any) => {
+    selectedScheduleForReconcile.value = slot;
+    reconcileForm.scripts_collected = slot.scripts_collected ?? slot.attendances_count ?? 0;
+    reconcileForm.reconciliation_notes = slot.reconciliation_notes ?? '';
+    isReconcileModalOpen.value = true;
+};
+
+const submitReconcile = () => {
+    if (!selectedScheduleForReconcile.value) return;
+    reconcileForm.post(route('admin.exams.reconcile', selectedScheduleForReconcile.value.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            isReconcileModalOpen.value = false;
+            Swal.fire({
+                icon: 'success',
+                title: 'Scripts Reconciled',
+                text: 'Answer script count saved successfully.',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 3000,
+            });
+        },
+    });
+};
+
+const totalConflictAlerts = computed(() => {
+    const c = props.allConflicts;
+    if (!c) return 0;
+    return (c.venue_conflicts?.length || 0)
+        + (c.invigilator_conflicts?.length || 0)
+        + (c.student_conflicts?.length || 0)
+        + (c.capacity_warnings?.length || 0);
+});
 
 const downloadSlotRoster = (slot: any) => {
     if (!slot.course_id) return;
@@ -342,6 +391,43 @@ const breadcrumbs = [
                 </Card>
             </div>
 
+            <!-- Read-Only Conflict & Capacity Intelligence Panel -->
+            <div
+                v-if="totalConflictAlerts > 0"
+                class="rounded-2xl border border-amber-300/80 bg-amber-50/70 p-4 text-xs dark:border-amber-800/70 dark:bg-amber-950/30 space-y-2.5"
+            >
+                <div class="flex items-center gap-2 font-bold text-amber-900 dark:text-amber-300">
+                    <AlertTriangle class="h-4 w-4 text-amber-600" />
+                    <span>Schedule Intelligence Alerts ({{ totalConflictAlerts }})</span>
+                </div>
+                <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
+                    <div v-if="allConflicts?.venue_conflicts?.length" class="rounded-lg bg-white/80 dark:bg-slate-900/70 p-2.5 border border-amber-200 dark:border-amber-900">
+                        <p class="font-semibold text-rose-700 dark:text-rose-400 mb-1">Venue Clashes ({{ allConflicts.venue_conflicts.length }})</p>
+                        <p v-for="(vc, idx) in allConflicts.venue_conflicts.slice(0, 3)" :key="idx" class="text-[11px] text-slate-600 dark:text-slate-300">
+                            {{ vc.venue }} ({{ vc.date }}): {{ vc.exam1 }} vs {{ vc.exam2 }}
+                        </p>
+                    </div>
+                    <div v-if="allConflicts?.invigilator_conflicts?.length" class="rounded-lg bg-white/80 dark:bg-slate-900/70 p-2.5 border border-amber-200 dark:border-amber-900">
+                        <p class="font-semibold text-rose-700 dark:text-rose-400 mb-1">Invigilator Double-Bookings ({{ allConflicts.invigilator_conflicts.length }})</p>
+                        <p v-for="(ic, idx) in allConflicts.invigilator_conflicts.slice(0, 3)" :key="idx" class="text-[11px] text-slate-600 dark:text-slate-300">
+                            {{ ic.staff_name }} ({{ ic.date }}): {{ ic.exam1 }} &amp; {{ ic.exam2 }}
+                        </p>
+                    </div>
+                    <div v-if="allConflicts?.student_conflicts?.length" class="rounded-lg bg-white/80 dark:bg-slate-900/70 p-2.5 border border-amber-200 dark:border-amber-900">
+                        <p class="font-semibold text-amber-800 dark:text-amber-300 mb-1">Student Timetable Clashes ({{ allConflicts.student_conflicts.length }})</p>
+                        <p v-for="(sc, idx) in allConflicts.student_conflicts.slice(0, 3)" :key="idx" class="text-[11px] text-slate-600 dark:text-slate-300">
+                            {{ sc.date }}: {{ sc.course1 }} &amp; {{ sc.course2 }} ({{ sc.affected_students }} shared student{{ sc.affected_students === 1 ? '' : 's' }})
+                        </p>
+                    </div>
+                    <div v-if="allConflicts?.capacity_warnings?.length" class="rounded-lg bg-white/80 dark:bg-slate-900/70 p-2.5 border border-amber-200 dark:border-amber-900">
+                        <p class="font-semibold text-amber-800 dark:text-amber-300 mb-1">Hall Capacity Deficits ({{ allConflicts.capacity_warnings.length }})</p>
+                        <p v-for="(cw, idx) in allConflicts.capacity_warnings.slice(0, 3)" :key="idx" class="text-[11px] text-slate-600 dark:text-slate-300">
+                            {{ cw.course_code }}: {{ cw.registered }} registered vs {{ cw.capacity }} seats (−{{ cw.deficit }})
+                        </p>
+                    </div>
+                </div>
+            </div>
+
             <!-- Tab Switcher & Search Bar -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800/80 shadow-xs">
                 <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-xl overflow-x-auto">
@@ -440,8 +526,8 @@ const breadcrumbs = [
                             </div>
                         </CardContent>
 
-                        <div class="p-3 bg-slate-50/80 dark:bg-slate-950/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-1 text-xs">
-                            <div class="flex items-center gap-1">
+                        <div class="p-3 bg-slate-50/80 dark:bg-slate-950/60 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                            <div class="flex flex-wrap items-center gap-1">
                                 <Button size="sm" variant="outline" class="h-8 text-xs border-emerald-300 text-emerald-700 dark:border-emerald-800 dark:text-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/30 font-semibold rounded-lg" @click="router.visit(route('admin.exams.scanner', { schedule_id: slot.id }))">
                                     <QrCode class="w-3.5 h-3.5 mr-1" /> Scan
                                 </Button>
@@ -454,6 +540,28 @@ const breadcrumbs = [
                                     title="View registered student candidates"
                                 >
                                     <Users class="w-3.5 h-3.5 mr-1" /> Roster
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    class="h-8 text-xs rounded-lg"
+                                    as-child
+                                    title="Download printable Hall Photo Attendance Sheet PDF"
+                                >
+                                    <a :href="route('admin.exams.attendance_sheet', slot.id)">
+                                        <Download class="w-3.5 h-3.5 mr-1" /> Sheet PDF
+                                    </a>
+                                </Button>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    class="h-8 text-xs rounded-lg"
+                                    :class="slot.reconciled_at ? 'border-emerald-300 text-emerald-700 bg-emerald-50/50' : ''"
+                                    @click="openReconcileModal(slot)"
+                                    title="Reconcile answer scripts collected vs verified attendance"
+                                >
+                                    <ClipboardCheck class="w-3.5 h-3.5 mr-1" />
+                                    {{ slot.reconciled_at ? `Scripts: ${slot.scripts_collected}` : 'Reconcile' }}
                                 </Button>
                             </div>
 
@@ -621,6 +729,55 @@ const breadcrumbs = [
                     <DialogFooter class="pt-3 border-t gap-2">
                         <Button type="button" variant="ghost" class="h-9 text-xs rounded-lg" @click="isIncidentModalOpen = false">Cancel</Button>
                         <Button type="submit" class="bg-rose-600 hover:bg-rose-700 text-white font-semibold h-9 text-xs rounded-lg px-4">Log Incident</Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+
+        <!-- Script Reconciliation Modal -->
+        <Dialog v-model:open="isReconcileModalOpen">
+            <DialogContent class="sm:max-w-[440px] rounded-2xl">
+                <DialogHeader class="border-b pb-3">
+                    <DialogTitle class="flex items-center gap-2 font-bold text-base">
+                        <ClipboardCheck class="w-4 h-4 text-indigo-600" />
+                        End-of-Exam Script Reconciliation
+                    </DialogTitle>
+                    <DialogDescription class="text-xs">
+                        Compare physical answer scripts collected against QR-verified candidates.
+                    </DialogDescription>
+                </DialogHeader>
+                <form v-if="selectedScheduleForReconcile" @submit.prevent="submitReconcile" class="space-y-3.5 text-xs py-2">
+                    <div class="rounded-lg bg-muted/50 p-3 space-y-1">
+                        <p class="font-semibold">{{ selectedScheduleForReconcile.course?.code }} — {{ selectedScheduleForReconcile.venue }}</p>
+                        <p class="text-muted-foreground">
+                            Verified Present: <strong>{{ selectedScheduleForReconcile.attendances_count ?? 0 }}</strong> /
+                            Registered: <strong>{{ selectedScheduleForReconcile.registered_students_count ?? 0 }}</strong>
+                        </p>
+                    </div>
+                    <div class="space-y-1.5">
+                        <Label for="scripts_collected">Physical Scripts Collected *</Label>
+                        <Input
+                            id="scripts_collected"
+                            type="number"
+                            min="0"
+                            v-model="reconcileForm.scripts_collected"
+                            required
+                        />
+                    </div>
+                    <div class="space-y-1.5">
+                        <Label for="reconciliation_notes">Notes / Variance Explanation (Optional)</Label>
+                        <Textarea
+                            id="reconciliation_notes"
+                            v-model="reconcileForm.reconciliation_notes"
+                            rows="2"
+                            placeholder="e.g. 1 candidate left early with medical note..."
+                        />
+                    </div>
+                    <DialogFooter class="pt-3 border-t gap-2">
+                        <Button type="button" variant="ghost" class="h-9 text-xs rounded-lg" @click="isReconcileModalOpen = false">Cancel</Button>
+                        <Button type="submit" :disabled="reconcileForm.processing" class="h-9 text-xs rounded-lg px-4">
+                            {{ reconcileForm.processing ? 'Saving...' : 'Save Reconciliation' }}
+                        </Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -271,6 +271,7 @@ const handleFilterChange = () => {
     }, {
         preserveState: true,
         preserveScroll: true,
+        only: ['flash'],
     });
 };
 
@@ -329,6 +330,7 @@ const handleVerifyPass = (codeOverride?: string) => {
     }, {
         preserveState: true,
         preserveScroll: true,
+        only: ['flash'],
         onSuccess: () => {
             if (verifiedCandidate.value) {
                 const isCleared = verifiedCandidate.value.is_cleared;
@@ -376,6 +378,7 @@ const markCandidateAttendance = (status: 'present' | 'late' = 'present') => {
         status: status,
     }, {
         preserveScroll: true,
+        only: ['flash', 'schedules'],
         onSuccess: () => {
             Swal.fire({
                 toast: true,
@@ -577,15 +580,28 @@ const breadcrumbs = [
                             </div>
                         </div>
 
-                        <div class="shrink-0 flex items-center gap-3 bg-white dark:bg-slate-900 px-4 py-2 rounded-xl border border-purple-200 dark:border-purple-800 shadow-2xs">
-                            <div class="text-center">
-                                <p class="text-[10px] uppercase font-bold text-slate-500">Verified Present</p>
-                                <p class="text-base font-black text-emerald-600 dark:text-emerald-400">{{ activeExam.attendances_count || 0 }}</p>
+                        <div class="shrink-0 flex flex-col gap-2 bg-white dark:bg-slate-900 px-4 py-2.5 rounded-xl border border-purple-200 dark:border-purple-800 shadow-2xs min-w-[230px]">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="text-center">
+                                    <p class="text-[10px] uppercase font-bold text-slate-500">Present</p>
+                                    <p class="text-base font-black text-emerald-600 dark:text-emerald-400">{{ activeExam.attendances_count || 0 }}</p>
+                                </div>
+                                <div class="w-px h-7 bg-slate-200 dark:bg-slate-800"></div>
+                                <div class="text-center">
+                                    <p class="text-[10px] uppercase font-bold text-slate-500">Expected</p>
+                                    <p class="text-base font-black text-indigo-600 dark:text-indigo-400">{{ activeExam.registered_students_count ?? '—' }}</p>
+                                </div>
+                                <div class="w-px h-7 bg-slate-200 dark:bg-slate-800"></div>
+                                <div class="text-center">
+                                    <p class="text-[10px] uppercase font-bold text-slate-500">Seats</p>
+                                    <p class="text-base font-black text-slate-800 dark:text-slate-200">{{ activeExam.max_capacity || 'N/A' }}</p>
+                                </div>
                             </div>
-                            <div class="w-px h-7 bg-slate-200 dark:bg-slate-800"></div>
-                            <div class="text-center">
-                                <p class="text-[10px] uppercase font-bold text-slate-500">Hall Seats</p>
-                                <p class="text-base font-black text-slate-800 dark:text-slate-200">{{ activeExam.max_capacity || 'N/A' }}</p>
+                            <div v-if="activeExam.registered_students_count > 0" class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                                <div
+                                    class="h-full bg-emerald-500 transition-all duration-300"
+                                    :style="{ width: `${Math.min(100, Math.round(((activeExam.attendances_count || 0) / activeExam.registered_students_count) * 100))}%` }"
+                                ></div>
                             </div>
                         </div>
                     </div>
@@ -729,7 +745,22 @@ const breadcrumbs = [
                         </div>
 
                         <!-- Status Clearance Pill -->
-                        <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <Badge v-if="verifiedCandidate.student.academic_stream" variant="outline" class="px-2.5 py-1 text-[11px] font-bold">
+                                {{ verifiedCandidate.student.academic_stream }}
+                            </Badge>
+                            <Badge
+                                v-if="verifiedCandidate.attendance_percentage !== null && verifiedCandidate.attendance_percentage !== undefined"
+                                variant="outline"
+                                :class="[
+                                    'px-2.5 py-1 text-[11px] font-bold',
+                                    verifiedCandidate.attendance_cleared
+                                        ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+                                        : 'border-amber-300 bg-amber-50 text-amber-800'
+                                ]"
+                            >
+                                Lecture Attendance: {{ verifiedCandidate.attendance_percentage }}%
+                            </Badge>
                             <Badge v-if="verifiedCandidate.is_cleared" class="bg-emerald-600 text-white px-3.5 py-1.5 text-xs gap-1.5 font-bold shadow-2xs">
                                 <CheckCircle2 class="w-4 h-4" />
                                 <span>FEE CLEARED</span>

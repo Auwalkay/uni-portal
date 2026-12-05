@@ -1262,4 +1262,124 @@ class FeeService
 
         return ['updated' => $updatedCount, 'added' => $addedCount];
     }
+
+    /**
+     * Apply or re-sync the Second Semester Late Payment Penalty on pending and partial school fee invoices
+     * for returning students (excluding freshers and waived invoices/scholarships).
+     *
+     * @return array{updated: int, added: int}
+     */
+    public function syncSecondSemesterPenaltyOnInvoices(Session $session): array
+    {
+        $isEnabled = filter_var(SystemSetting::get('late_fee_enabled', true), FILTER_VALIDATE_BOOLEAN);
+        $configuredValue = (float) ($session->second_semester_late_fee_amount ?? 0);
+        $feeType = ($session->second_semester_late_fee_type ?? 'fixed') === 'percentage' ? 'percentage' : 'fixed';
+
+        if (
+            ! $isEnabled
+            || $configuredValue <= 0
+            || ! $session->second_semester_late_payment_deadline
+            || ! $session->second_semester_late_payment_deadline->isPast()
+        ) {
+            return ['updated' => 0, 'added' => 0];
+        }
+
+        $hasSubsequentSemesterActive = $session->semesters()
+            ->where('is_current', true)
+            ->get()
+            ->contains(fn ($s) => $s->requiresFullFeeClearance());
+
+        if (! $hasSubsequentSemesterActive) {
+            return ['updated' => 0, 'added' => 0];
+        }
+
+        $updatedCount = 0;
+        $addedCount = 0;
+
+        Invoice::where('session_id', $session->id)
+            ->where('type', 'school_fee')
+            ->whereIn('status', ['pending', 'partial'])
+            ->where('late_fine_waived', false)
+            ->orderBy('id')
+            ->chunkById(200, function ($invoices) use ($session, $configuredValue, $feeType, &$updatedCount, &$addedCount) {
+                $userIds = $invoices->pluck('user_id')->unique()->all();
+                $studentsByUser = Student::with('scholarship')
+                    ->whereIn('user_id', $userIds)
+                    ->get()
+                    ->keyBy('user_id');
+
+                $invoiceIds = $invoices->pluck('id')->all();
+                $penaltyItemsByInvoice = InvoiceItem::whereIn('invoice_id', $invoiceIds)
+                    ->where('description', 'like', '%Second Semester Late Payment Penalty%')
+                    ->get()
+                    ->groupBy('invoice_id');
+
+                foreach ($invoices as $invoice) {
+                    $student = $studentsByUser->get($invoice->user_id);
+                    if (! $student || ! $student->isReturningStudent($session)) {
+                        continue;
+                    }
+                    if ($student->scholarship && $student->scholarship->waives_late_fees) {
+                        continue;
+                    }
+
+                    $existingItems = $penaltyItemsByInvoice->get($invoice->id, collect());
+                    $oldFine = (float) $existingItems->sum('amount');
+
+                    if ($feeType === 'percentage') {
+                        $baseAmount = max(0.0, (float) $invoice->amount - $oldFine);
+                        $remainingBalance = max(0.0, $baseAmount - (float) $invoice->paid_amount);
+                        $targetFine = round($remainingBalance * ($configuredValue / 100), 2);
+                    } else {
+                        $targetFine = $configuredValue;
+                    }
+
+                    if ($targetFine <= 0 && $existingItems->isEmpty()) {
+                        continue;
+                    }
+
+                    DB::transaction(function () use ($invoice, $session, $targetFine, $oldFine, $existingItems, &$updatedCount, &$addedCount) {
+                        if ($existingItems->isNotEmpty()) {
+                            if (abs($oldFine - $targetFine) < 0.01) {
+                                if (! $invoice->second_semester_late_fine_applied) {
+                                    $invoice->update(['second_semester_late_fine_applied' => true]);
+                                }
+                                return;
+                            }
+
+                            $primaryItem = $existingItems->first();
+                            $primaryItem->update([
+                                'description' => 'Second Semester Late Payment Penalty (' . $session->name . ')',
+                                'amount' => $targetFine,
+                            ]);
+
+                            if ($existingItems->count() > 1) {
+                                InvoiceItem::whereIn('id', $existingItems->slice(1)->pluck('id'))->delete();
+                            }
+
+                            $newInvoiceAmount = max(0.0, (float) $invoice->amount - $oldFine + $targetFine);
+                            $invoice->update([
+                                'amount' => $newInvoiceAmount,
+                                'second_semester_late_fine_applied' => $targetFine > 0,
+                            ]);
+                            $updatedCount++;
+                        } else {
+                            InvoiceItem::create([
+                                'invoice_id' => $invoice->id,
+                                'description' => 'Second Semester Late Payment Penalty (' . $session->name . ')',
+                                'amount' => $targetFine,
+                            ]);
+
+                            $invoice->update([
+                                'amount' => (float) $invoice->amount + $targetFine,
+                                'second_semester_late_fine_applied' => true,
+                            ]);
+                            $addedCount++;
+                        }
+                    });
+                }
+            });
+
+        return ['updated' => $updatedCount, 'added' => $addedCount];
+    }
 }

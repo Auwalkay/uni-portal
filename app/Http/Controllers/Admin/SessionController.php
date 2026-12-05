@@ -234,18 +234,25 @@ class SessionController extends Controller
             'school_fee_payment_enabled' => 'boolean',
             'late_payment_deadline' => 'nullable|date',
             'late_fee_amount' => 'nullable|numeric|min:0',
+            'second_semester_late_payment_deadline' => 'nullable|date',
+            'second_semester_late_fee_type' => 'nullable|in:fixed,percentage',
+            'second_semester_late_fee_amount' => 'nullable|numeric|min:0',
             'sync_unpaid_invoices' => 'nullable|boolean',
         ]);
+
+        if (($validated['second_semester_late_fee_type'] ?? 'fixed') === 'percentage' && (float) ($validated['second_semester_late_fee_amount'] ?? 0) > 100) {
+            return back()->withErrors(['second_semester_late_fee_amount' => 'Percentage penalty cannot exceed 100%.']);
+        }
 
         $shouldSync = $request->boolean('sync_unpaid_invoices', false);
         unset($validated['sync_unpaid_invoices']);
 
         $session->update($validated);
 
-        if ($shouldSync && (float) ($session->late_fee_amount ?? 0) > 0) {
+        if ($shouldSync && ((float) ($session->late_fee_amount ?? 0) > 0 || (float) ($session->second_semester_late_fee_amount ?? 0) > 0)) {
             \App\Jobs\Finance\SyncLateFeeInvoicesJob::dispatch($session->id, auth()->id());
 
-            return back()->with('success', 'Session settings updated. Unpaid school fee invoices are being synced in the background.');
+            return back()->with('success', 'Session settings updated. Unpaid and partial school fee invoices are being synced in the background.');
         }
 
         return back()->with('success', 'Session settings updated successfully.');
@@ -253,8 +260,8 @@ class SessionController extends Controller
 
     public function syncLateFees(Session $session)
     {
-        if ((float) ($session->late_fee_amount ?? 0) <= 0) {
-            return back()->with('error', 'Late payment fine amount must be greater than 0 to sync unpaid invoices.');
+        if ((float) ($session->late_fee_amount ?? 0) <= 0 && (float) ($session->second_semester_late_fee_amount ?? 0) <= 0) {
+            return back()->with('error', 'Late payment fine or Second Semester penalty amount must be greater than 0 to sync invoices.');
         }
 
         \App\Jobs\Finance\SyncLateFeeInvoicesJob::dispatch($session->id, auth()->id());

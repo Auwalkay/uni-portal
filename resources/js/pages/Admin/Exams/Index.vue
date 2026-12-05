@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { 
     Calendar, Clock, Plus, Search, Trash2, Edit3, ShieldAlert, 
     FileText, CheckCircle, Eye, CalendarRange, QrCode, Sparkles, ArrowRight, Layers,
-    Upload, Download, Users
+    Upload, Download, Users, UserCheck, Lock, Unlock
 } from 'lucide-vue-next';
 import { format } from 'date-fns';
 import { ref, computed, watch } from 'vue';
@@ -27,6 +27,9 @@ interface Props {
     courses: any[];
     canManageExams?: boolean;
     canCreateExams?: boolean;
+    enableExamCardDownload?: boolean;
+    enforceAttendanceForDocket?: boolean;
+    attendanceMinPercentage?: number;
 }
 
 const props = defineProps<Props>();
@@ -105,6 +108,15 @@ const exerciseForm = useForm({
     start_date: '',
     end_date: '',
     instructions: '',
+});
+
+const generatedExerciseTitle = computed(() => {
+    const sess = (props.sessions || []).find(s => s.id === exerciseForm.session_id);
+    const sem = (props.semesters || []).find(s => s.id === exerciseForm.semester_id);
+    if (!sess && !sem) return 'Select Session & Semester';
+    const semName = sem?.name || '';
+    const semLabel = semName.toLowerCase().includes('semester') ? semName : (semName ? `${semName} Semester` : '');
+    return `${sess?.name || ''} ${semLabel} Examinations`.trim();
 });
 
 const openCreateExerciseModal = () => {
@@ -222,6 +234,110 @@ const downloadTemplate = () => {
     window.location.href = route('admin.exams.template');
 };
 
+const globalDocketEnabled = ref<boolean>(props.enableExamCardDownload ?? true);
+const isSavingGlobalDocket = ref(false);
+
+const toggleGlobalDocket = () => {
+    isSavingGlobalDocket.value = true;
+    const nextState = !globalDocketEnabled.value;
+    router.post(
+        route('admin.exams.toggle_global_docket'),
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                globalDocketEnabled.value = nextState;
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2500,
+                    icon: 'success',
+                    title: nextState ? 'Student Exam Docket Access Enabled' : 'Student Exam Docket Access Disabled',
+                });
+            },
+            onFinish: () => {
+                isSavingGlobalDocket.value = false;
+            },
+        }
+    );
+};
+
+const globalAttendanceEnabled = ref<boolean>(Boolean(props.enforceAttendanceForDocket));
+const globalAttendanceMinPct = ref<number>(props.attendanceMinPercentage ?? 75);
+const isSavingGlobalAttendance = ref(false);
+
+const toggleGlobalAttendance = () => {
+    isSavingGlobalAttendance.value = true;
+    const nextState = !globalAttendanceEnabled.value;
+    router.post(
+        route('admin.exams.toggle_global_attendance'),
+        {
+            enabled: nextState,
+            min_percentage: globalAttendanceMinPct.value,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                globalAttendanceEnabled.value = nextState;
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2500,
+                    icon: 'success',
+                    title: nextState ? 'Global Attendance Clearance Enabled' : 'Global Attendance Clearance Disabled',
+                });
+            },
+            onFinish: () => {
+                isSavingGlobalAttendance.value = false;
+            },
+        }
+    );
+};
+
+const toggleDocketDownload = (exam: any) => {
+    router.post(
+        route('admin.exams.exercises.toggle_docket', exam.id),
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2500,
+                    icon: 'success',
+                    title: exam.docket_printing_enabled ? 'Exam Card Download Disabled' : 'Exam Card Download Enabled',
+                });
+            },
+        }
+    );
+};
+
+const toggleExamAttendance = (exam: any) => {
+    router.post(
+        route('admin.exams.exercises.toggle_attendance', exam.id),
+        {
+            min_attendance_percentage: exam.min_attendance_percentage ?? globalAttendanceMinPct.value ?? 75,
+        },
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2500,
+                    icon: 'success',
+                    title: exam.enforce_attendance_clearance ? 'Attendance Clearance Disabled' : 'Attendance Clearance Enabled',
+                });
+            },
+        }
+    );
+};
+
 const breadcrumbs = [
     { title: 'Academic Management', href: '#' },
     { title: 'Examination Exercises', href: route('admin.exams.index') },
@@ -282,6 +398,72 @@ const breadcrumbs = [
                     >
                         <QrCode class="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                         <span>QR Scanner</span>
+                    </Button>
+                </div>
+            </div>
+
+            <!-- Exam Officer Global Clearance Bar -->
+            <div
+                v-if="props.canManageExams"
+                class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-3.5 shadow-xs"
+            >
+                <div class="flex items-center gap-3">
+                    <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
+                        <UserCheck class="h-4.5 w-4.5" />
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold text-slate-900 dark:text-slate-100">
+                            Global Lecture Attendance Clearance (All Exam Cards)
+                        </p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                            Require minimum lecture attendance across all examination exercises, or toggle per exercise below.
+                        </p>
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <Button
+                        type="button"
+                        size="sm"
+                        :disabled="isSavingGlobalDocket"
+                        :variant="globalDocketEnabled ? 'default' : 'destructive'"
+                        :class="[
+                            'h-8 text-xs font-semibold rounded-lg gap-1.5',
+                            globalDocketEnabled
+                                ? 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                                : ''
+                        ]"
+                        @click="toggleGlobalDocket"
+                    >
+                        <Unlock v-if="globalDocketEnabled" class="w-3.5 h-3.5" />
+                        <Lock v-else class="w-3.5 h-3.5" />
+                        <span>{{ globalDocketEnabled ? 'Exam Docket Access: Enabled' : 'Exam Docket Access: Disabled' }}</span>
+                    </Button>
+                    <div class="flex items-center gap-1.5">
+                        <Label for="global_att_min" class="text-[11px] text-slate-500">Min %</Label>
+                        <Input
+                            id="global_att_min"
+                            v-model.number="globalAttendanceMinPct"
+                            type="number"
+                            min="1"
+                            max="100"
+                            class="h-8 w-16 text-xs text-center"
+                        />
+                    </div>
+                    <Button
+                        type="button"
+                        size="sm"
+                        :disabled="isSavingGlobalAttendance"
+                        :variant="globalAttendanceEnabled ? 'default' : 'outline'"
+                        :class="[
+                            'h-8 text-xs font-semibold rounded-lg gap-1.5',
+                            globalAttendanceEnabled
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'border-slate-200 dark:border-slate-700'
+                        ]"
+                        @click="toggleGlobalAttendance"
+                    >
+                        <UserCheck class="w-3.5 h-3.5" />
+                        <span>{{ globalAttendanceEnabled ? `Global Attendance: ON (${globalAttendanceMinPct}%)` : 'Global Attendance: OFF' }}</span>
                     </Button>
                 </div>
             </div>
@@ -374,6 +556,46 @@ const breadcrumbs = [
                                 </span>
                             </div>
                         </div>
+
+                        <!-- Exam Officer Quick Controls: Exam Card Download & Attendance Clearance -->
+                        <div v-if="props.canManageExams" class="pt-3 border-t border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-2">
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                :class="[
+                                    'h-8 text-[11px] font-semibold rounded-lg gap-1.5 justify-center',
+                                    exam.docket_printing_enabled
+                                        ? 'border-emerald-300 bg-emerald-50/70 text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                                        : 'border-rose-300 bg-rose-50/70 text-rose-700 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300'
+                                ]"
+                                @click="toggleDocketDownload(exam)"
+                                :title="exam.docket_printing_enabled ? 'Click to disable student Exam Card downloads for this exercise' : 'Click to enable student Exam Card downloads for this exercise'"
+                            >
+                                <Unlock v-if="exam.docket_printing_enabled" class="w-3 h-3 shrink-0" />
+                                <Lock v-else class="w-3 h-3 shrink-0" />
+                                <span class="truncate">{{ exam.docket_printing_enabled ? 'Card: Enabled' : 'Card: Disabled' }}</span>
+                            </Button>
+
+                            <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                :class="[
+                                    'h-8 text-[11px] font-semibold rounded-lg gap-1.5 justify-center',
+                                    exam.enforce_attendance_clearance
+                                        ? 'border-indigo-300 bg-indigo-50/70 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300'
+                                        : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300'
+                                ]"
+                                @click="toggleExamAttendance(exam)"
+                                :title="exam.enforce_attendance_clearance ? 'Click to disable lecture attendance clearance for this exercise' : 'Click to enable lecture attendance clearance for this exercise'"
+                            >
+                                <UserCheck class="w-3 h-3 shrink-0" />
+                                <span class="truncate">
+                                    {{ exam.enforce_attendance_clearance ? `Att: On (${exam.min_attendance_percentage ?? 75}%)` : 'Att: Off' }}
+                                </span>
+                            </Button>
+                        </div>
                     </CardContent>
 
                     <!-- Card Actions Footer -->
@@ -449,15 +671,13 @@ const breadcrumbs = [
                 </DialogHeader>
 
                 <form @submit.prevent="submitExercise" class="space-y-4 py-2 text-xs">
-                    <div class="space-y-1.5">
-                        <Label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Exercise Title *</Label>
-                        <Input
-                            v-model="exerciseForm.title"
-                            placeholder="e.g. 2025/2026 First Semester Main Examinations"
-                            class="text-xs h-9 rounded-lg border-slate-200 dark:border-slate-800"
-                            required
-                        />
-                        <p v-if="exerciseForm.errors.title" class="text-red-500 text-[11px]">{{ exerciseForm.errors.title }}</p>
+                    <div class="rounded-lg border border-indigo-200/80 bg-indigo-50/60 px-3 py-2.5 dark:border-indigo-900/60 dark:bg-indigo-950/30">
+                        <span class="block text-[10px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                            System-Generated Exercise Title
+                        </span>
+                        <span class="mt-0.5 block text-sm font-bold text-slate-900 dark:text-slate-100">
+                            {{ generatedExerciseTitle }}
+                        </span>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">

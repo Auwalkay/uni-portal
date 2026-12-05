@@ -20,6 +20,8 @@ class Exam extends Model
         'is_published',
         'is_locked',
         'docket_printing_enabled',
+        'enforce_attendance_clearance',
+        'min_attendance_percentage',
         'instructions',
         'created_by',
     ];
@@ -30,6 +32,8 @@ class Exam extends Model
         'is_published' => 'boolean',
         'is_locked' => 'boolean',
         'docket_printing_enabled' => 'boolean',
+        'enforce_attendance_clearance' => 'boolean',
+        'min_attendance_percentage' => 'integer',
     ];
 
     public function session()

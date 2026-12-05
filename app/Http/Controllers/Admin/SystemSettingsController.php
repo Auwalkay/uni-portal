@@ -24,11 +24,13 @@ class SystemSettingsController extends Controller
             ],
             'settings' => [
                 'matric_format' => SystemSetting::get('matric_format', 'MIU{YEAR}{SEQUENCE}'),
+                'matric_format_pg' => SystemSetting::get('matric_format_pg', 'MIU/{PROG_CODE}/{YEAR}/{SEQUENCE}'),
                 'admin_charge_amount' => SystemSetting::get('admin_charge_amount', 250000),
                 'admin_charge_enabled' => SystemSetting::get('admin_charge_enabled', true),
                 'admin_charge_splittable' => SystemSetting::get('admin_charge_splittable', true),
                 'payment_gateway' => SystemSetting::get('payment_gateway', env('PAYMENT_GATEWAY', 'paystack')),
                 'application_fee' => SystemSetting::get('application_fee', 100000),
+                'pg_application_fee' => SystemSetting::get('pg_application_fee', 50000),
                 'enforce_school_fee_for_results' => filter_var(SystemSetting::get('enforce_school_fee_for_results', false), FILTER_VALIDATE_BOOLEAN),
                 'enforce_hostel_fee_for_results' => filter_var(SystemSetting::get('enforce_hostel_fee_for_results', false), FILTER_VALIDATE_BOOLEAN),
                 'enable_exam_card_download' => filter_var(SystemSetting::get('enable_exam_card_download', true), FILTER_VALIDATE_BOOLEAN),

@@ -229,7 +229,13 @@ const postgraduateItems = computed(() => {
             title: 'PG Admissions Pool',
             href: '/admin/admissions/pg',
             icon: Award,
-            show: isSuperAdmin || hasPermission('view_pg_applications'),
+            show: isSuperAdmin || hasPermission('view_pg_applications') || hasRole('dean_spgs'),
+        },
+        {
+            title: 'Enroll PG Student',
+            href: route().has('admin.pg_students.create') ? route('admin.pg_students.create') : '/admin/pg-students/create',
+            icon: GraduationCap,
+            show: isSuperAdmin || hasPermission('create_students') || hasPermission('admit_pg_students') || hasPermission('manage_postgraduate_school') || hasRole('dean_spgs'),
         },
     ].filter(i => i.show);
 });

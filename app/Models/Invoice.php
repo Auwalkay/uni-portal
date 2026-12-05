@@ -37,6 +37,7 @@ class Invoice extends Model
         'amount' => 'double',
         'paid_amount' => 'double',
         'late_fine_applied' => 'boolean',
+        'second_semester_late_fine_applied' => 'boolean',
         'late_fine_waived' => 'boolean',
         'late_fine_waived_at' => 'datetime',
         'due_date' => 'datetime',
