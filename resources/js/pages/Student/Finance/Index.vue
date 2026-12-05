@@ -22,7 +22,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import NoRefundPolicyAgreement from '@/components/Payment/NoRefundPolicyAgreement.vue';
+import MakePaymentModal from '@/components/Payment/MakePaymentModal.vue';
 
 const props = defineProps<{
     invoices: Array<{
@@ -55,6 +55,7 @@ const props = defineProps<{
     }>;
     canGenerateInvoice: boolean;
     admin_charge_splittable: boolean;
+    allow_fee_before_fine?: boolean;
     optionalFees?: Array<{
         id: number;
         fee_type: {
@@ -71,8 +72,6 @@ const isPaymentModalOpen = ref(false);
 const isOptionalFeeModalOpen = ref(false);
 const selectedInvoice = ref<any>(null);
 const selectedOptionalFeeId = ref<string | null>(null);
-const paymentOption = ref('full'); // 'full' or 'half'
-const hasAgreedToPolicy = ref(false);
 
 
 const submitOptionalFee = () => {
@@ -87,93 +86,7 @@ const submitOptionalFee = () => {
 
 const openPaymentModal = (invoice: any) => {
     selectedInvoice.value = invoice;
-    paymentOption.value = 'full';
-    hasAgreedToPolicy.value = false;
     isPaymentModalOpen.value = true;
-};
-
-const fullBalance = computed(() => {
-    if (!selectedInvoice.value) return 0;
-    return parseFloat(selectedInvoice.value.amount) - parseFloat(selectedInvoice.value.paid_amount || 0);
-});
-
-const minPaymentAmount = computed(() => {
-    if (!selectedInvoice.value) return 0;
-    
-    const totalNetInvoice = parseFloat(selectedInvoice.value.amount);
-    if (selectedInvoice.value.type === 'hostel_fee') {
-        return totalNetInvoice * 0.75;
-    }
-
-    const isSplittable = String(props.admin_charge_splittable) === 'true' || props.admin_charge_splittable === true;
-    const adminChargeItem = selectedInvoice.value.items?.find((i: any) => 
-        i.description.toLowerCase().includes('administrative') || 
-        i.description.toLowerCase().includes('admin charge')
-    );
-    
-    const adminAmount = adminChargeItem ? parseFloat(adminChargeItem.amount) : 0;
-    const academicNetPortion = totalNetInvoice - adminAmount;
-    
-    let minPayment = totalNetInvoice / 2;
-
-    if (!isSplittable && adminAmount > 0) {
-        minPayment = (academicNetPortion / 2) + adminAmount;
-    }
-
-    return minPayment;
-});
-
-const installmentAmount = computed(() => {
-    if (!selectedInvoice.value) return 0;
-    return Math.min(minPaymentAmount.value, fullBalance.value);
-});
-
-const activePaymentAmount = computed(() => {
-    return paymentOption.value === 'half' ? installmentAmount.value : fullBalance.value;
-});
-
-const canPayHalf = computed(() => {
-    if (!selectedInvoice.value) return false;
-    
-    // Split payments are only supported for school fees and hostel fees
-    if (selectedInvoice.value.type !== 'school_fee' && selectedInvoice.value.type !== 'hostel_fee') {
-        return false;
-    }
-    
-    const balance = Number(selectedInvoice.value.amount) - Number(selectedInvoice.value.paid_amount || 0);
-    if (balance <= 1) return false; // Already fully paid
-
-    if (Number(selectedInvoice.value.paid_amount || 0) >= minPaymentAmount.value) {
-        return false;
-    }
-
-    const adminChargeItem = selectedInvoice.value.items?.find((i: any) => 
-        i.description.toLowerCase().includes('administrative') || 
-        i.description.toLowerCase().includes('admin charge')
-    );
-    const adminAmount = adminChargeItem ? Number(adminChargeItem.amount) : 0;
-    const totalAmount = Number(selectedInvoice.value.amount);
-
-    if (selectedInvoice.value.type === 'hostel_fee') {
-        return true;
-    }
-
-    if (totalAmount <= adminAmount) return false;
-
-    return true;
-});
-
-const submitPayment = () => {
-    if (!selectedInvoice.value || !hasAgreedToPolicy.value) return;
-    
-    router.post(route('student.payments.pay', selectedInvoice.value.id), {
-        amount: activePaymentAmount.value.toFixed(2),
-        agreed_to_policy: hasAgreedToPolicy.value,
-    }, {
-        onFinish: () => {
-            isPaymentModalOpen.value = false;
-        }
-    });
 };
 
 const formatCurrency = (amount: number) => {
@@ -395,70 +308,13 @@ const getInvoiceCountdown = (invoice: any) => {
             </Card>
         </div>
 
-        <Dialog v-model:open="isPaymentModalOpen">
-            <DialogContent class="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
-                <DialogHeader>
-                    <DialogTitle>Make Payment</DialogTitle>
-                    <DialogDescription>
-                        Select payment option and agree to institutional terms before proceeding.
-                    </DialogDescription>
-                </DialogHeader>
-                <div class="space-y-4 py-2">
-                    <div v-if="selectedInvoice" class="space-y-4">
-                        <RadioGroup v-model="paymentOption" class="grid gap-3 sm:grid-cols-2">
-                            <div>
-                                <RadioGroupItem
-                                    id="full"
-                                    value="full"
-                                    class="peer sr-only"
-                                />
-                                <Label
-                                    for="full"
-                                    class="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-3 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer text-center"
-                                >
-                                    <span class="mb-1 text-sm font-semibold">Pay Balance</span>
-                                    <span class="text-xs text-muted-foreground">Clear remaining balance</span>
-                                    <span class="mt-1.5 text-base font-bold font-mono">{{ formatCurrency(fullBalance) }}</span>
-                                </Label>
-                            </div>
-                            
-                            <div v-if="canPayHalf">
-                                <RadioGroupItem
-                                    id="half"
-                                    value="half"
-                                    class="peer sr-only"
-                                />
-                                <Label
-                                    for="half"
-                                    class="flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-3 hover:bg-accent hover:text-accent-foreground peer-data-[state=checked]:border-primary [&:has([data-state=checked])]:border-primary cursor-pointer text-center"
-                                >
-                                    <span class="mb-1 text-sm font-semibold">
-                                        {{ selectedInvoice.type === 'hostel_fee' ? 'Pay 75% Installment' : 'Pay Installment' }}
-                                    </span>
-                                    <span class="text-xs text-muted-foreground">
-                                        {{ selectedInvoice.type === 'hostel_fee' ? '75% Upfront payment' : 'Mandatory Upfront' }}
-                                    </span>
-                                    <span class="mt-1.5 text-base font-bold font-mono">{{ formatCurrency(installmentAmount) }}</span>
-                                </Label>
-                            </div>
-                        </RadioGroup>
-
-                        <!-- Non-Refundable Payment Policy Agreement -->
-                        <NoRefundPolicyAgreement 
-                            v-model="hasAgreedToPolicy"
-                            checkbox-id="student-index-policy-agree"
-                            :effective-date="selectedInvoice?.session?.name ? `${selectedInvoice.session.name} Session` : 'Current Academic Session'"
-                        />
-                    </div>
-                </div>
-                <DialogFooter>
-                    <Button variant="outline" @click="isPaymentModalOpen = false">Cancel</Button>
-                    <Button type="submit" @click="submitPayment" :disabled="!hasAgreedToPolicy">
-                        Proceed to Payment
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <MakePaymentModal
+            v-model:open="isPaymentModalOpen"
+            :invoice="selectedInvoice"
+            :admin-charge-splittable="admin_charge_splittable"
+            :allow-fee-before-fine="allow_fee_before_fine"
+            checkbox-id="student-index-policy-agree"
+        />
 
         <!-- Optional Fee Modal -->
         <Dialog v-model:open="isOptionalFeeModalOpen">
