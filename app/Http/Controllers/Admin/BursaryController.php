@@ -45,6 +45,17 @@ class BursaryController extends Controller
             $query->where('students.current_level', $request->level);
         }
 
+        // Scholarship filter
+        if ($request->filled('scholarship_id') && $request->scholarship_id !== 'ALL') {
+            if ($request->scholarship_id === 'ANY') {
+                $query->whereNotNull('students.scholarship_id');
+            } elseif ($request->scholarship_id === 'NONE') {
+                $query->whereNull('students.scholarship_id');
+            } else {
+                $query->where('students.scholarship_id', $request->scholarship_id);
+            }
+        }
+
         // Search filter
         if ($request->filled('search')) {
             $search = $request->search;
@@ -157,6 +168,7 @@ class BursaryController extends Controller
             'program_id' => $request->query('program_id'),
             'level' => $request->query('level'),
             'status' => $request->query('status'),
+            'scholarship_id' => $request->query('scholarship_id'),
             'search' => $request->query('search'),
         ]));
 
@@ -326,6 +338,7 @@ class BursaryController extends Controller
                 'program_id' => $request->query('program_id'),
                 'level' => $request->query('level'),
                 'status' => $request->query('status'),
+                'scholarship_id' => $request->query('scholarship_id'),
                 'search' => $request->query('search'),
                 'sort_by' => $request->query('sort_by', 'name'),
                 'sort_order' => $request->query('sort_order', 'asc'),

@@ -48,6 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $schedule->command('payments:requery')->everyFiveMinutes();
         $schedule->command('students:birthday-wishes')->dailyAt('08:00');
         $schedule->command('hostels:cancel-overdue')->daily();
+        $schedule->command('audit:prune')->dailyAt('02:30')->withoutOverlapping();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

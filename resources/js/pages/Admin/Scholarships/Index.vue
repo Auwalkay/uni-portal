@@ -70,6 +70,7 @@ interface ScholarshipItem {
     covers_hostel_fees: boolean;
     covers_all_expenses: boolean;
     waives_late_fees: boolean;
+    allow_fee_before_fine?: boolean;
     excluded_fee_type_ids: string[] | null;
     is_active: boolean;
     students_count: number;
@@ -130,6 +131,7 @@ const createForm = useForm({
     covers_hostel_fees: false,
     covers_all_expenses: false,
     waives_late_fees: true,
+    allow_fee_before_fine: false,
     excluded_fee_type_ids: [] as string[],
     is_active: true,
 });
@@ -174,6 +176,7 @@ const editForm = useForm({
     covers_hostel_fees: false,
     covers_all_expenses: false,
     waives_late_fees: true,
+    allow_fee_before_fine: false,
     excluded_fee_type_ids: [] as string[],
     is_active: true,
     students_count: 0,
@@ -204,6 +207,7 @@ const openEditModal = (scholarship: ScholarshipItem) => {
     editForm.covers_hostel_fees = !!scholarship.covers_hostel_fees;
     editForm.covers_all_expenses = !!scholarship.covers_all_expenses;
     editForm.waives_late_fees = scholarship.waives_late_fees !== false;
+    editForm.allow_fee_before_fine = !!scholarship.allow_fee_before_fine;
     editForm.excluded_fee_type_ids = Array.isArray(scholarship.excluded_fee_type_ids) ? [...scholarship.excluded_fee_type_ids] : [];
     editForm.is_active = !!scholarship.is_active;
     editForm.students_count = scholarship.students_count || 0;
@@ -710,6 +714,18 @@ const deleteScholarship = (id: string, name: string) => {
                                 </div>
                             </div>
 
+                            <div class="flex items-start space-x-2">
+                                <Checkbox id="allow_fee_before_fine" v-model:checked="createForm.allow_fee_before_fine" class="mt-0.5" />
+                                <div class="space-y-0.5">
+                                    <Label for="allow_fee_before_fine" class="text-xs font-bold text-slate-700 cursor-pointer">
+                                        Allow Paying Fees Only Before Late Fine
+                                    </Label>
+                                    <p class="text-[10px] text-slate-500 font-medium">
+                                        Allows students to pay their charged school fees first and clear any late fine separately later.
+                                    </p>
+                                </div>
+                            </div>
+
                             <div class="flex items-center space-x-2 pt-1 border-t border-slate-200">
                                 <Checkbox id="is_active" v-model:checked="createForm.is_active" />
                                 <Label for="is_active" class="text-xs font-bold text-slate-700 cursor-pointer">
@@ -882,6 +898,18 @@ const deleteScholarship = (id: string, name: string) => {
                                     </Label>
                                     <p class="text-[10px] text-slate-500 font-medium">
                                         Exempts beneficiary students from late payment penalties on past-deadline invoices.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div class="flex items-start space-x-2">
+                                <Checkbox id="edit_allow_fee_before_fine" v-model:checked="editForm.allow_fee_before_fine" class="mt-0.5" />
+                                <div class="space-y-0.5">
+                                    <Label for="edit_allow_fee_before_fine" class="text-xs font-bold text-slate-700 cursor-pointer">
+                                        Allow Paying Fees Only Before Late Fine
+                                    </Label>
+                                    <p class="text-[10px] text-slate-500 font-medium">
+                                        Allows students to pay their charged school fees first and clear any late fine separately later.
                                     </p>
                                 </div>
                             </div>

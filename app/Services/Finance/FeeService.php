@@ -1301,17 +1301,20 @@ class FeeService
             ->whereIn('status', ['pending', 'partial'])
             ->where('late_fine_waived', false)
             ->orderBy('id')
-            ->chunkById(200, function ($invoices) use ($session, $configuredValue, $feeType, &$updatedCount, &$addedCount) {
+            ->chunkById(500, function ($invoices) use ($session, $configuredValue, $feeType, &$updatedCount, &$addedCount) {
                 $userIds = $invoices->pluck('user_id')->unique()->all();
-                $studentsByUser = Student::with('scholarship')
+                $studentsByUser = Student::with('scholarship:id,waives_late_fees,allow_fee_before_fine')
                     ->whereIn('user_id', $userIds)
-                    ->get()
+                    ->get(['id', 'user_id', 'admitted_session_id', 'current_level', 'academic_stream', 'scholarship_id'])
                     ->keyBy('user_id');
 
                 $invoiceIds = $invoices->pluck('id')->all();
-                $penaltyItemsByInvoice = InvoiceItem::whereIn('invoice_id', $invoiceIds)
-                    ->where('description', 'like', '%Second Semester Late Payment Penalty%')
-                    ->get()
+                $allFineItemsByInvoice = InvoiceItem::whereIn('invoice_id', $invoiceIds)
+                    ->where(function ($q) {
+                        $q->where('description', 'like', '%Second Semester Late Payment Penalty%')
+                            ->orWhere('description', 'like', '%Late Payment Fine%');
+                    })
+                    ->get(['id', 'invoice_id', 'description', 'amount'])
                     ->groupBy('invoice_id');
 
                 foreach ($invoices as $invoice) {
@@ -1323,8 +1326,21 @@ class FeeService
                         continue;
                     }
 
-                    $existingItems = $penaltyItemsByInvoice->get($invoice->id, collect());
+                    $fineItems = $allFineItemsByInvoice->get($invoice->id, collect());
+                    $existingItems = $fineItems->filter(
+                        fn ($item) => stripos((string) $item->description, 'Second Semester Late Payment Penalty') !== false
+                    )->values();
+                    $firstSemFine = (float) $fineItems->reject(
+                        fn ($item) => stripos((string) $item->description, 'Second Semester Late Payment Penalty') !== false
+                    )->sum('amount');
+
                     $oldFine = (float) $existingItems->sum('amount');
+                    $feesCharged = max(0.0, (float) $invoice->amount - $firstSemFine - $oldFine);
+
+                    // If the student has already paid all fees charged (only a prior fine remains), do not charge a 2nd-semester fine
+                    if ((float) $invoice->paid_amount >= ($feesCharged - 0.01)) {
+                        continue;
+                    }
 
                     if ($feeType === 'percentage') {
                         $baseAmount = max(0.0, (float) $invoice->amount - $oldFine);
