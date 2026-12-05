@@ -106,6 +106,7 @@ class PaymentController extends Controller
             'canGenerateInvoice' => $canGenerateInvoice,
             'optionalFees' => $optionalFees,
             'admin_charge_splittable' => (bool) \App\Models\SystemSetting::get('admin_charge_splittable', true),
+            'allow_fee_before_fine' => (bool) ($student?->scholarship?->allow_fee_before_fine),
         ]);
     }
 
