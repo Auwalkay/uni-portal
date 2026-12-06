@@ -32,6 +32,7 @@ class ResultController extends Controller
         $selectedLevel = $request->input('level');
         $hasRegistrations = $request->boolean('has_registrations');
         $publishStatus = $request->input('publish_status', 'all');
+        $search = trim((string) $request->input('search', ''));
         $sortBy = $request->input('sort_by', 'code');
         $sortDir = $request->input('sort_dir', 'asc');
 
@@ -52,6 +53,13 @@ class ResultController extends Controller
                     if ($selectedSessionId) {
                         $q->where('session_id', $selectedSessionId);
                     }
+                });
+            })
+            ->when($search !== '', function ($query) use ($search) {
+                $term = '%'.mb_strtolower($search).'%';
+                $query->where(function ($q) use ($term) {
+                    $q->whereRaw('LOWER(courses.code) LIKE ?', [$term])
+                        ->orWhereRaw('LOWER(courses.title) LIKE ?', [$term]);
                 });
             })
             ->when($selectedDepartmentId, function ($query, $deptId) {
@@ -126,6 +134,7 @@ class ResultController extends Controller
             'faculties' => fn () => \App\Services\AcademicCacheService::getAllFaculties(),
             'courses' => $courses,
             'filters' => [
+                'search' => $search,
                 'session_id' => $selectedSessionId,
                 'semester_id' => $selectedSemesterId,
                 'department_id' => $selectedDepartmentId,

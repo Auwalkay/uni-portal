@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Head, Link, useForm, router } from '@inertiajs/vue3';
-import { throttle } from 'lodash';
-import { Search, Filter, BookOpen, Home, GraduationCap, FileText, ArrowUpDown, ArrowUp, ArrowDown, Printer } from 'lucide-vue-next';
+import { debounce } from 'lodash';
+import { Search, X, Filter, BookOpen, Home, GraduationCap, FileText, ArrowUpDown, ArrowUp, ArrowDown, Printer } from 'lucide-vue-next';
 import { ref, watch, computed } from 'vue';
 import { route } from 'ziggy-js';
 import Swal from 'sweetalert2';
@@ -46,6 +46,7 @@ const props = defineProps<{
         links: any[];
     };
     filters: {
+        search?: string;
         session_id: string;
         semester_id: string;
         department_id: string;
@@ -61,6 +62,7 @@ const props = defineProps<{
 }>();
 
 const form = ref({
+    search: props.filters.search || '',
     session_id: props.filters.session_id || 'ALL',
     semester_id: props.filters.semester_id || 'ALL',
     department_id: props.filters.department_id || 'ALL',
@@ -72,7 +74,7 @@ const form = ref({
 });
 
 // Watch for changes and update results
-watch(form, throttle(() => {
+watch(form, debounce(() => {
     const filters = { ...form.value };
     (Object.keys(filters) as Array<keyof typeof filters>).forEach(key => {
         if (filters[key] === 'ALL') filters[key] = '';
@@ -82,7 +84,7 @@ watch(form, throttle(() => {
         preserveState: true,
         replace: true,
     });
-}, 500), { deep: true });
+}, 350), { deep: true });
 
 const filteredSemesters = computed(() => {
     if (form.value.session_id === 'ALL') {
@@ -253,7 +255,29 @@ const handlePublishSession = (isPublish: boolean) => {
                 <CardHeader class="pb-2">
                     <CardTitle class="text-lg font-medium">Filter Courses</CardTitle>
                 </CardHeader>
-                <CardContent>
+                <CardContent class="space-y-4">
+                    <div class="space-y-2">
+                        <Label for="course-search" class="text-xs font-medium uppercase text-muted-foreground">Search Course</Label>
+                        <div class="relative">
+                            <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                            <Input
+                                id="course-search"
+                                v-model="form.search"
+                                type="text"
+                                placeholder="Search by course code or title (e.g. ACC 101)..."
+                                class="bg-card pl-9 pr-9"
+                            />
+                            <button
+                                v-if="form.search"
+                                type="button"
+                                aria-label="Clear search"
+                                class="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                                @click="form.search = ''"
+                            >
+                                <X class="h-4 w-4" />
+                            </button>
+                        </div>
+                    </div>
                     <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
                         <div class="space-y-2">
                             <Label class="text-xs font-medium uppercase text-muted-foreground">Academic Session</Label>
