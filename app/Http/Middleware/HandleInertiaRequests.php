@@ -92,6 +92,49 @@ class HandleInertiaRequests extends Middleware
             'auth' => [
                 'user' => $authData,
             ],
+            'summerRegistrationOpen' => function () use ($authData) {
+                $student = $authData['student'] ?? null;
+                if (! $student) {
+                    return false;
+                }
+
+                $stream = strtoupper($student['academic_stream'] ?? 'UG');
+
+                return \Illuminate\Support\Facades\Cache::remember("summer_registration_open_{$stream}", 300, function () use ($stream) {
+                    $session = \App\Services\AcademicCacheService::getCurrentSessionForStream($stream, 'semester')
+                        ?? \App\Services\AcademicCacheService::getCurrentSession();
+
+                    if (! $session || ! $session->registration_enabled) {
+                        return false;
+                    }
+
+                    $summerSemester = \App\Models\Semester::where('session_id', $session->id)
+                        ->get()
+                        ->first(fn ($s) => $s->getSemesterCode() === '3');
+
+                    if (! $summerSemester) {
+                        return false;
+                    }
+
+                    $now = now();
+                    $startsAt = $summerSemester->registration_starts_at ? \Carbon\Carbon::parse($summerSemester->registration_starts_at)->startOfDay() : null;
+                    $endsAt = $summerSemester->registration_ends_at ? \Carbon\Carbon::parse($summerSemester->registration_ends_at)->endOfDay() : null;
+
+                    if (! $startsAt && ! $endsAt) {
+                        return (bool) $summerSemester->is_current;
+                    }
+
+                    if ($startsAt && $now->lt($startsAt)) {
+                        return false;
+                    }
+
+                    if ($endsAt && $now->gt($endsAt)) {
+                        return false;
+                    }
+
+                    return true;
+                });
+            },
             'sidebarOpen' => !$request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
             'flash' => [
                 'success' => fn() => $request->session()->get('success'),

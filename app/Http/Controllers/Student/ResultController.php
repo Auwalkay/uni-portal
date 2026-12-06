@@ -50,11 +50,16 @@ class ResultController extends Controller
         $cacheKey = "student_results_index_{$userId}";
 
         $data = \Illuminate\Support\Facades\Cache::remember($cacheKey, 600, function () use ($student, $userId, $enforceSchoolFee, $enforceHostelFee, $sessions, $programme, $overrides) {
-            // Fix N+1 queries by pre-fetching all school fee invoices and hostel bookings for this student
+            // Fix N+1 queries by pre-fetching all school fee, summer fee, and hostel invoices for this student
             $schoolFeeInvoices = collect();
+            $summerFeeInvoices = collect();
             if ($enforceSchoolFee) {
                 $schoolFeeInvoices = \App\Models\Invoice::where('user_id', $userId)
                     ->where('type', 'school_fee')
+                    ->get()
+                    ->keyBy('session_id');
+                $summerFeeInvoices = \App\Models\Invoice::where('user_id', $userId)
+                    ->where('type', 'summer_fee')
                     ->get()
                     ->keyBy('session_id');
             }
@@ -80,9 +85,18 @@ class ResultController extends Controller
             foreach ($sessions as $session) {
                 // Check clearance for this session
                 $schoolFeeCleared = true;
+                $summerFeeCleared = true;
                 if ($enforceSchoolFee) {
                     $schoolFeeInvoice = $schoolFeeInvoices->get($session->id);
-                    $schoolFeeCleared = $schoolFeeInvoice && $schoolFeeInvoice->status === 'paid';
+                    $summerFeeInvoice = $summerFeeInvoices->get($session->id);
+                    $schoolFeeCleared = $session->type === 'summer'
+                        ? true
+                        : ($schoolFeeInvoice && $schoolFeeInvoice->status === 'paid');
+                    if ($summerFeeInvoice) {
+                        $summerFeeCleared = $summerFeeInvoice->status === 'paid';
+                    } elseif ($session->type === 'summer') {
+                        $summerFeeCleared = false;
+                    }
                 }
 
                 $hostelFeeCleared = true;
@@ -106,8 +120,10 @@ class ResultController extends Controller
                     ->groupBy('semester.name');
 
                 foreach ($registrationsInSession as $semesterName => $regs) {
+                    $isSummerSem = stripos((string) $semesterName, 'summer') !== false || stripos((string) $semesterName, 'third') !== false;
                     $isSecondSem = \App\Models\Semester::isSubsequentTermName((string) $semesterName);
-                    $isBlocked = $isSecondSem && (!$schoolFeeCleared || !$hostelFeeCleared);
+                    $isBlocked = ($isSecondSem && (!$schoolFeeCleared || !$hostelFeeCleared))
+                        || ($isSummerSem && !$summerFeeCleared);
 
                     foreach ($regs as $reg) {
                         if ($reg->course) {
@@ -133,7 +149,14 @@ class ResultController extends Controller
                 }
 
                 usort($sessionData['semesters'], function ($a, $b) {
-                    return strpos($a['name'], 'Second') !== false ? 1 : -1;
+                    $rank = function (string $name): int {
+                        $lower = strtolower($name);
+                        if (str_contains($lower, 'first') || str_contains($lower, 'trimester 1')) return 1;
+                        if (str_contains($lower, 'second') || str_contains($lower, 'trimester 2')) return 2;
+                        if (str_contains($lower, 'third') || str_contains($lower, 'summer') || str_contains($lower, 'trimester 3')) return 3;
+                        return 4;
+                    };
+                    return $rank($a['name']) <=> $rank($b['name']);
                 });
 
                 $history[] = $sessionData;

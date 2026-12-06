@@ -82,17 +82,31 @@ class ExamDocketController extends Controller
 
         // 3. Fee Clearance Checks
         $isSecondSem = $currentSemester?->requiresFullFeeClearance() ?? false;
+        $isSummerSession = $currentSession?->type === 'summer';
+        $isSummerSemester = ($currentSemester?->getSemesterCode() === '3') || $isSummerSession;
 
-        // Auto-cancel 0-paid expired pending invoices so they don't block clearance (school fees never expire or auto-cancel)
+        // Auto-cancel 0-paid expired pending invoices so they don't block clearance (school/summer fees never expire or auto-cancel)
         Invoice::where('user_id', $user->id)
             ->where('status', 'pending')
             ->where('paid_amount', '<=', 0)
             ->where('due_date', '<', now())
-            ->where('type', '!=', 'school_fee')
+            ->whereNotIn('type', ['school_fee', 'summer_fee'])
             ->update(['status' => 'cancelled']);
 
-        if ($isSecondSem) {
-            // Second Semester: Require 100% FULL payment ('paid') for all fees.
+        if ($isSummerSession) {
+            $pendingInvoicesCount = Invoice::where('user_id', $user->id)
+                ->whereNotIn('status', ['paid', 'cancelled'])
+                ->count();
+
+            $hasSummerFeePaid = Invoice::where('user_id', $user->id)
+                ->where('type', 'summer_fee')
+                ->when($currentSession, fn ($q) => $q->where('session_id', $currentSession->id))
+                ->where('status', 'paid')
+                ->exists();
+
+            $isFeeCleared = ($pendingInvoicesCount === 0 && $hasSummerFeePaid);
+        } elseif ($isSecondSem) {
+            // Second / Summer Semester: Require 100% FULL payment ('paid') for all fees.
             // Partial payments trigger the pending fee warning.
             $pendingInvoicesCount = Invoice::where('user_id', $user->id)
                 ->whereNotIn('status', ['paid', 'cancelled'])
@@ -104,7 +118,13 @@ class ExamDocketController extends Controller
                 ->where('status', 'paid')
                 ->exists();
 
-            $isFeeCleared = ($pendingInvoicesCount === 0 && $hasSchoolFeePaid);
+            $hasSummerFeeCleared = ! $isSummerSemester || Invoice::where('user_id', $user->id)
+                ->where('type', 'summer_fee')
+                ->when($currentSession, fn ($q) => $q->where('session_id', $currentSession->id))
+                ->where('status', 'paid')
+                ->exists();
+
+            $isFeeCleared = ($pendingInvoicesCount === 0 && $hasSchoolFeePaid && $hasSummerFeeCleared);
         } else {
             // First Semester: Invoices with status 'paid' or 'partial' (or paid_amount > 0) are Accepted & CLEARED.
             // Partial payments do NOT trigger the fee warning in First Semester.

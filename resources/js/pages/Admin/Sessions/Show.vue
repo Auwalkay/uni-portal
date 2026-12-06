@@ -2,6 +2,7 @@
 import { Head, useForm, router, Link } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import FeeRuleModal, { type FeeRuleConfig } from '@/components/Finance/FeeRuleModal.vue';
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,8 @@ interface Session {
     second_semester_late_payment_deadline?: string | null;
     second_semester_late_fee_type?: 'fixed' | 'percentage';
     second_semester_late_fee_amount?: number;
+    summer_fee_amount?: number | null;
+    summer_max_units?: number | null;
     semesters: any[];
 }
 
@@ -54,6 +57,9 @@ const props = defineProps<{
     session: Session;
     feeConfigurations: FeeConfiguration[];
     feeTypes: FeeType[];
+    faculties?: any[];
+    departments?: any[];
+    programs?: any[];
 }>();
 
 const formatDateForInput = (dateStr: string | null) => {
@@ -77,6 +83,8 @@ const settingsForm = useForm({
     second_semester_late_payment_deadline: formatDateForInput(props.session.second_semester_late_payment_deadline || null),
     second_semester_late_fee_type: (props.session.second_semester_late_fee_type || 'fixed') as 'fixed' | 'percentage',
     second_semester_late_fee_amount: props.session.second_semester_late_fee_amount || 0,
+    summer_fee_amount: props.session.summer_fee_amount ?? '',
+    summer_max_units: props.session.summer_max_units ?? '',
     sync_unpaid_invoices: true,
 });
 
@@ -92,13 +100,7 @@ const syncLateFeesNow = () => {
 };
 
 const isFeeModalOpen = ref(false);
-const feeForm = useForm({
-    id: null as number | null,
-    fee_type_id: '' as string | number,
-    amount: '' as string | number,
-    semester_id: '' as string,
-    is_per_course: false as boolean,
-});
+const selectedFeeConfig = ref<FeeRuleConfig | null>(null);
 
 const isSemesterModalOpen = ref(false);
 const semesterForm = useForm({
@@ -108,11 +110,22 @@ const semesterForm = useForm({
     registration_ends_at: '',
 });
 
+const formatDateOnlyForInput = (dateStr: string | null) => {
+    if (!dateStr) return '';
+    if (/^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
+        return dateStr.slice(0, 10);
+    }
+    const date = new Date(dateStr);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (num: number) => String(num).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 const openSemesterModal = (semester: any) => {
     semesterForm.id = semester.id;
     semesterForm.name = semester.name;
-    semesterForm.registration_starts_at = semester.registration_starts_at;
-    semesterForm.registration_ends_at = semester.registration_ends_at;
+    semesterForm.registration_starts_at = formatDateOnlyForInput(semester.registration_starts_at);
+    semesterForm.registration_ends_at = formatDateOnlyForInput(semester.registration_ends_at);
     isSemesterModalOpen.value = true;
 };
 
@@ -167,25 +180,8 @@ const deleteSemester = (semester: any) => {
 };
 
 const openFeeModal = (config?: FeeConfiguration) => {
-    feeForm.reset();
-    feeForm.clearErrors();
-    if (config) {
-        feeForm.id = config.id;
-        feeForm.fee_type_id = config.fee_type_id;
-        feeForm.amount = config.amount;
-        feeForm.semester_id = (config as any).semester_id || '';
-        feeForm.is_per_course = (config as any).is_per_course || false;
-    }
+    selectedFeeConfig.value = config ? (config as unknown as FeeRuleConfig) : null;
     isFeeModalOpen.value = true;
-};
-
-const saveFee = () => {
-    feeForm.post(route('admin.sessions.fees.store', props.session.id), {
-        onSuccess: () => {
-            isFeeModalOpen.value = false;
-            Swal.fire('Saved', 'Fee configuration saved.', 'success');
-        },
-    });
 };
 
 const deleteFee = (config: FeeConfiguration) => {
@@ -443,6 +439,17 @@ if (typeof route !== 'function') {
                                 <Input type="number" step="0.01" min="0" v-model="settingsForm.late_fee_amount" class="max-w-md" placeholder="e.g. 125000.00" />
                             </div>
                             <Separator />
+                            <div class="grid gap-2">
+                                <Label class="text-base font-semibold">Summer Base Fee Override (NGN)</Label>
+                                <p class="text-sm text-muted-foreground">Optional per-session base fee for Summer Semester. Leave blank to use the global System Settings default (₦100,000).</p>
+                                <Input type="number" step="0.01" min="0" v-model="settingsForm.summer_fee_amount" class="max-w-md" placeholder="Leave blank for global default (100000)" />
+                            </div>
+                            <div class="grid gap-2">
+                                <Label class="text-base font-semibold">Summer Max Credit Units Override</Label>
+                                <p class="text-sm text-muted-foreground">Optional per-session maximum credit units for Summer Semester. Leave blank to use the global System Settings default (20).</p>
+                                <Input type="number" step="1" min="1" max="60" v-model="settingsForm.summer_max_units" class="max-w-md" placeholder="Leave blank for global default (20)" />
+                            </div>
+                            <Separator />
                             <div class="space-y-4">
                                 <div>
                                     <h4 class="text-base font-semibold">Second Semester Penalty (Partial &amp; Pending Invoices)</h4>
@@ -641,70 +648,16 @@ if (typeof route !== 'function') {
         </div>
 
         <!-- Add/Edit Fee Dialog -->
-        <Dialog :open="isFeeModalOpen" @update:open="isFeeModalOpen = $event">
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{{ feeForm.id ? 'Edit Fee' : 'Add Fee' }}</DialogTitle>
-                    <DialogDescription>
-                        Configure a fee for this session. Target a specific semester (e.g. Summer Semester) or set as a per-course fee.
-                    </DialogDescription>
-                </DialogHeader>
-                <div class="grid gap-4 py-4">
-                    <div class="grid gap-2">
-                        <Label for="fee_type">Fee Type</Label>
-                         <div class="relative">
-                            <select id="fee_type" v-model="feeForm.fee_type_id" class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 appearance-none">
-                                <option value="">Select a Fee Type...</option>
-                                <option v-for="type in feeTypes" :key="type.id" :value="type.id">
-                                    {{ type.name }}
-                                </option>
-                            </select>
-                            <div class="absolute inset-y-0 right-0 flex items-center px-2 pointer-events-none text-muted-foreground">
-                                <svg class="h-4 w-4 fill-current" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z"/></svg>
-                            </div>
-                        </div>
-                        <p v-if="feeForm.errors.fee_type_id" class="text-sm text-red-500">{{ feeForm.errors.fee_type_id }}</p>
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="semester_id">Target Semester (Optional)</Label>
-                        <select id="semester_id" v-model="feeForm.semester_id" class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-                            <option value="">All Semesters (Global Session Fee)</option>
-                            <option v-for="sem in session.semesters" :key="sem.id" :value="sem.id">
-                                {{ sem.name }}
-                            </option>
-                        </select>
-                        <p class="text-xs text-muted-foreground">Select Summer Semester to apply specifically to summer course registrations.</p>
-                    </div>
-
-                    <div class="grid gap-2">
-                        <Label for="amount">Amount (₦)</Label>
-                        <div class="relative">
-                            <span class="absolute left-3 top-2.5 text-muted-foreground">₦</span>
-                            <Input id="amount" type="number" step="0.01" v-model="feeForm.amount" placeholder="0.00" class="pl-8" />
-                        </div> 
-                        <div v-if="feeForm.amount" class="text-xs text-muted-foreground mt-1">
-                            Preview: {{ formatCurrency(Number(feeForm.amount)) }} {{ feeForm.is_per_course ? 'per registered course' : '' }}
-                        </div>
-                        <p v-if="feeForm.errors.amount" class="text-sm text-red-500">{{ feeForm.errors.amount }}</p>
-                    </div>
-
-                    <div class="flex items-center gap-3 border p-3 rounded-md bg-muted/20">
-                        <input type="checkbox" id="is_per_course" v-model="feeForm.is_per_course" class="h-4 w-4 rounded border-gray-300 text-purple-600 focus:ring-purple-500" />
-                        <div class="grid gap-0.5">
-                            <Label for="is_per_course" class="cursor-pointer font-medium text-sm">Charge Per Registered Course</Label>
-                            <p class="text-xs text-muted-foreground">Enable for Summer Semesters so fee = rate × number of courses selected by student.</p>
-                        </div>
-                    </div>
-                </div>
-                <DialogFooter>
-                    <Button variant="outline" @click="isFeeModalOpen = false">Cancel</Button>
-                    <Button @click="saveFee" :disabled="feeForm.processing">
-                        {{ feeForm.processing ? 'Saving...' : 'Save' }}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+        <FeeRuleModal
+            v-model:open="isFeeModalOpen"
+            :session="session"
+            :fee-types="feeTypes"
+            :config="selectedFeeConfig"
+            :faculties="faculties"
+            :departments="departments"
+            :programs="programs"
+            submit-mode="finance"
+        />
 
         <!-- Edit Semester Dialog -->
         <Dialog :open="isSemesterModalOpen" @update:open="isSemesterModalOpen = $event">

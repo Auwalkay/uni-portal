@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, watch } from 'vue';
 import StudentLayout from '@/layouts/StudentLayout.vue';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -27,7 +27,18 @@ const hasCurrentRegistration = computed(() => {
 });
 
 // Selected Session State
-const selectedSessionId = ref<number | null>(null);
+const selectedSessionId = ref<string | number | null>(null);
+const selectedPrintSemesterId = ref<string>('all');
+
+const syncDefaultPrintSemester = () => {
+    const record = selectedSessionRecord.value;
+    if (!record || !record.semesters?.length) {
+        selectedPrintSemesterId.value = 'all';
+        return;
+    }
+    const active = record.semesters.find((s: any) => s.is_current);
+    selectedPrintSemesterId.value = active ? String(active.id) : 'all';
+};
 
 // Initialize selected session
 onMounted(() => {
@@ -35,6 +46,7 @@ onMounted(() => {
         const current = props.history.find(h => h.is_current);
         // Default to current session ID if exists, otherwise the first one
         selectedSessionId.value = current ? current.id : props.history[0].id;
+        syncDefaultPrintSemester();
     }
 });
 
@@ -42,7 +54,11 @@ const selectedSessionRecord = computed(() => {
     return props.history.find(h => h.id === selectedSessionId.value);
 });
 
-const selectSession = (sessionId: number) => {
+watch(selectedSessionId, () => {
+    syncDefaultPrintSemester();
+});
+
+const selectSession = (sessionId: string | number) => {
     selectedSessionId.value = sessionId;
 };
 </script>
@@ -245,10 +261,25 @@ const selectSession = (sessionId: number) => {
                                                 </span>
                                             </div>
                                         </div>
-                                        <div class="flex-shrink-0 relative z-10 flex gap-2">
+                                        <div class="flex-shrink-0 relative z-10 flex flex-wrap items-center gap-2">
+                                             <select
+                                                v-if="selectedSessionRecord.semesters?.length"
+                                                v-model="selectedPrintSemesterId"
+                                                aria-label="Select semester to print"
+                                                class="h-10 rounded-md border border-gray-200 bg-white px-3 text-sm font-medium text-gray-700 shadow-sm focus:border-emerald-500 focus:outline-none"
+                                             >
+                                                <option
+                                                    v-for="sem in selectedSessionRecord.semesters"
+                                                    :key="sem.id"
+                                                    :value="String(sem.id)"
+                                                >
+                                                    {{ sem.name }}{{ sem.is_current ? ' (Active)' : '' }}
+                                                </option>
+                                                <option value="all">All Semesters</option>
+                                             </select>
                                              <a 
                                                 v-if="selectedSessionRecord.id"
-                                                :href="route('student.courses.form', { session_id: selectedSessionRecord.id })" 
+                                                :href="route('student.courses.form', { session_id: selectedSessionRecord.id, semester_id: selectedPrintSemesterId })" 
                                                 target="_blank"
                                              > 
                                                 <Button variant="outline" class="gap-2 border-gray-200 hover:bg-white hover:border-emerald-200 hover:text-emerald-700 shadow-sm transition-all h-10 px-4 group/btn bg-white">

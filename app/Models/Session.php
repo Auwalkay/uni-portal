@@ -29,6 +29,8 @@ class Session extends Model
         'second_semester_late_payment_deadline' => 'datetime',
         'second_semester_late_fee_type' => 'string',
         'second_semester_late_fee_amount' => 'double',
+        'summer_fee_amount' => 'double',
+        'summer_max_units' => 'integer',
     ];
 
     public function semesters()
@@ -83,6 +85,30 @@ class Session extends Model
     public function isUndergraduate(): bool
     {
         return ! $this->isPostgraduate();
+    }
+
+    /**
+     * Resolve the base Summer Semester fee for this session (session override or SystemSetting default).
+     */
+    public function resolveSummerFeeAmount(): float
+    {
+        if ($this->summer_fee_amount !== null) {
+            return (float) $this->summer_fee_amount;
+        }
+
+        return (float) SystemSetting::get('summer_fee_amount', 100000);
+    }
+
+    /**
+     * Resolve the maximum credit units allowed for Summer Semester (session override or SystemSetting default 20).
+     */
+    public function resolveSummerMaxUnits(): int
+    {
+        if ($this->summer_max_units !== null) {
+            return (int) $this->summer_max_units;
+        }
+
+        return (int) SystemSetting::get('summer_max_units', 20);
     }
 
     protected static function booted()
