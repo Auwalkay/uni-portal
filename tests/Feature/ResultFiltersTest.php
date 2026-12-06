@@ -196,4 +196,49 @@ class ResultFiltersTest extends TestCase
         $this->assertEquals('BIO 201', $courses2[0]['code']); // 200 Level first
         $this->assertEquals('CHM 101', $courses2[1]['code']); // 100 Level second
     }
+
+    public function test_admin_can_search_courses_by_code_or_title()
+    {
+        $this->actingAs($this->admin);
+
+        // Search by partial course code (case-insensitive)
+        $byCode = $this->get(route('admin.results.index', [
+            'session_id' => $this->session->id,
+            'search' => 'chm',
+        ]));
+
+        $byCode->assertStatus(200);
+        $byCodeProps = $byCode->viewData('page')['props'];
+        $this->assertEquals('chm', $byCodeProps['filters']['search']);
+        $this->assertCount(1, $byCodeProps['courses']['data']);
+        $this->assertEquals('CHM 101', $byCodeProps['courses']['data'][0]['code']);
+
+        // Search by partial course title (case-insensitive)
+        $byTitle = $this->get(route('admin.results.index', [
+            'session_id' => $this->session->id,
+            'search' => 'cell',
+        ]));
+
+        $byTitle->assertStatus(200);
+        $byTitleProps = $byTitle->viewData('page')['props'];
+        $this->assertEquals('cell', $byTitleProps['filters']['search']);
+        $this->assertCount(1, $byTitleProps['courses']['data']);
+        $this->assertEquals('BIO 201', $byTitleProps['courses']['data'][0]['code']);
+    }
+
+    public function test_course_search_combines_with_other_filters()
+    {
+        $this->actingAs($this->admin);
+
+        // Search matches CHM 101, but department_id is Biology -> should return empty
+        $response = $this->get(route('admin.results.index', [
+            'session_id' => $this->session->id,
+            'department_id' => $this->deptB->id,
+            'search' => 'CHM 101',
+        ]));
+
+        $response->assertStatus(200);
+        $courses = $response->viewData('page')['props']['courses']['data'];
+        $this->assertCount(0, $courses);
+    }
 }
