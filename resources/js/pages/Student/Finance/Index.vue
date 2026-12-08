@@ -23,6 +23,8 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import MakePaymentModal from '@/components/Payment/MakePaymentModal.vue';
+import InvoiceStatusBadge from '@/components/Payment/InvoiceStatusBadge.vue';
+import { useFormatting } from '@/composables/useFormatting';
 
 const props = defineProps<{
     invoices: Array<{
@@ -89,19 +91,7 @@ const openPaymentModal = (invoice: any) => {
     isPaymentModalOpen.value = true;
 };
 
-const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
-};
-
-const getStatusColor = (status: string) => {
-    switch (status) {
-        case 'paid': return 'bg-green-100 text-green-800 border-green-200';
-        case 'pending': return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-        case 'partial': return 'bg-blue-100 text-blue-800 border-blue-200';
-        case 'cancelled': return 'bg-red-100 text-red-800 border-red-200';
-        default: return 'bg-gray-100 text-gray-800';
-    }
-};
+const { formatCurrency } = useFormatting();
 
 const formatType = (type: string) => {
     return type.replace('_', ' ').toUpperCase();
@@ -275,9 +265,7 @@ const getInvoiceCountdown = (invoice: any) => {
                                 </TableCell>
                                 <TableCell>{{ getPaymentDate(invoice) }}</TableCell>
                                 <TableCell>
-                                    <Badge variant="outline" :class="getStatusColor(invoice.status)">
-                                        {{ invoice.status.toUpperCase() }}
-                                    </Badge>
+                                    <InvoiceStatusBadge :status="invoice.status" />
                                 </TableCell>
                                 <TableCell class="text-right">
                                     <div class="flex items-center justify-end gap-2">

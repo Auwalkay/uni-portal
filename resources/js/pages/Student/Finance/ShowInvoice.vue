@@ -14,6 +14,8 @@ import { format as formatDate } from 'date-fns';
 import { CreditCard, FileText, Download, Clock, RefreshCw, ArrowLeft, CheckCircle2, XCircle, AlertCircle } from 'lucide-vue-next';
 import { ref, computed } from 'vue';
 import MakePaymentModal from '@/components/Payment/MakePaymentModal.vue';
+import InvoiceStatusBadge from '@/components/Payment/InvoiceStatusBadge.vue';
+import { useFormatting } from '@/composables/useFormatting';
 
 const page = usePage();
 
@@ -69,26 +71,7 @@ const hasDepartment = computed(() => {
     return Boolean(student?.department_id || student?.program?.department_id || student?.programme?.department_id);
 });
 
-const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
-};
-
-const getStatusColor = (status: string) => {
-    switch (status) {
-        case 'paid':
-        case 'success':
-            return 'bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800';
-        case 'pending':
-            return 'bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800';
-        case 'partial':
-            return 'bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800';
-        case 'cancelled':
-        case 'failed':
-            return 'bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800';
-        default:
-            return 'bg-gray-100 text-gray-800';
-    }
-};
+const { formatCurrency } = useFormatting();
 
 const formatType = (type: string) => {
     return type.replace('_', ' ').toUpperCase();
@@ -150,9 +133,7 @@ const submitRequeryReference = () => {
                     </Link>
                     <div class="flex items-center gap-3">
                         <h2 class="text-2xl md:text-3xl font-bold tracking-tight font-mono">{{ invoice.reference }}</h2>
-                        <Badge variant="outline" :class="getStatusColor(invoice.status)" class="text-xs uppercase px-2.5 py-0.5">
-                            {{ invoice.status }}
-                        </Badge>
+                        <InvoiceStatusBadge :status="invoice.status" class="text-xs px-2.5 py-0.5" />
                     </div>
                     <p class="text-xs text-muted-foreground">
                         Session: <span class="font-medium text-foreground">{{ invoice.session?.name || 'N/A' }}</span> • 
@@ -265,9 +246,7 @@ const submitRequeryReference = () => {
                                 <div class="space-y-1">
                                     <div class="flex items-center gap-2 flex-wrap">
                                         <span class="font-mono font-bold text-sm">{{ payment.gateway_reference }}</span>
-                                        <Badge variant="outline" :class="getStatusColor(payment.status)" class="text-[10px] px-2 py-0 uppercase">
-                                            {{ payment.status }}
-                                        </Badge>
+                                        <InvoiceStatusBadge :status="payment.status" class="text-[10px] px-2 py-0" />
                                         <Badge variant="secondary" class="text-[10px] px-2 py-0 font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                                             {{ formatGatewayName(payment.gateway) }}
                                         </Badge>

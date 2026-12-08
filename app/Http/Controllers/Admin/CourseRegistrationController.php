@@ -587,12 +587,29 @@ class CourseRegistrationController extends Controller
         }
 
         if ($request->query('download') === '1') {
+            $requestedSemesterId = $request->query('semester_id');
+            $targetSemester = null;
+
+            if ($requestedSemesterId === 'all') {
+                $targetSemester = null;
+            } elseif (! empty($requestedSemesterId)) {
+                $targetSemester = Semester::where('session_id', $currentSession->id)->findOrFail($requestedSemesterId);
+            } else {
+                $targetSemester = Semester::where('session_id', $currentSession->id)->where('is_current', true)->first();
+            }
+
+            $filteredRegistrations = $targetSemester
+                ? $allRegistrations->filter(fn ($reg) => (string) $reg->semester_id === (string) $targetSemester->id)
+                : $allRegistrations;
+
+            $groupedForPdf = $filteredRegistrations->groupBy(fn ($reg) => $reg->semester?->name ?? 'Unknown');
+
             $pdf = Pdf::loadView('documents.course_form', [
                 'student' => $student->load(['user', 'academicDepartment.faculty', 'program']),
-                'registrations' => $registrations,
+                'registrations' => $groupedForPdf,
                 'session' => $currentSession,
-                'semester' => null,
-                'total_units' => $registrations->flatten()->sum('course.units'),
+                'semester' => $targetSemester,
+                'total_units' => $filteredRegistrations->sum('course.units'),
             ]);
 
             $safeMatric = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string) $student->matriculation_number);
@@ -607,10 +624,17 @@ class CourseRegistrationController extends Controller
             'registered_at' => $firstReg?->created_at ? $firstReg->created_at->format('M d, Y h:i A') : null,
         ];
 
+        $semesters = $allRegistrations
+            ->pluck('semester')
+            ->filter()
+            ->unique('id')
+            ->values();
+
         return Inertia::render('Admin/Students/CourseRegistrationFormView', [
             'student' => $student->load(['user', 'academicDepartment.faculty', 'program']),
             'registrations' => $registrations,
             'session' => $currentSession,
+            'semesters' => $semesters,
             'total_units' => $registrations->flatten()->sum('course.units'),
             'registrationInfo' => $registrationInfo,
         ]);

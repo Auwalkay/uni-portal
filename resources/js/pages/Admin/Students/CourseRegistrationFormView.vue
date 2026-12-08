@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Head, Link } from '@inertiajs/vue3';
 import AdminLayout from '@/layouts/AdminLayout.vue';
+import SemesterPrintControl from '@/components/Courses/SemesterPrintControl.vue';
+import SemesterCoursesTable from '@/components/Courses/SemesterCoursesTable.vue';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -23,6 +25,7 @@ const props = defineProps<{
     student: any;
     registrations: Record<string, any[]>;
     session: any;
+    semesters?: Array<{ id: string | number; name: string; is_current?: boolean }>;
     total_units: number;
 }>();
 
@@ -53,16 +56,12 @@ const breadcrumbs = [
                     </div>
                 </div>
                 <div class="flex items-center gap-2 w-full sm:w-auto">
-                    <a 
-                        :href="route('admin.course_registration.form', { student: student.id }) + '?download=1'" 
-                        target="_blank"
-                        class="w-full sm:w-auto"
-                    >
-                        <Button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white gap-2 h-11 rounded-xl shadow-lg shadow-emerald-600/10">
-                            <Download class="w-4 h-4" />
-                            Download PDF
-                        </Button>
-                    </a>
+                    <SemesterPrintControl
+                        :semesters="semesters || []"
+                        :build-href="(semId) => route('admin.course_registration.form', { student: student.id, download: 1, semester_id: semId })"
+                        button-label="Download PDF"
+                        variant="default"
+                    />
                 </div>
             </div>
 
@@ -103,39 +102,13 @@ const breadcrumbs = [
 
             <!-- Semester Courses Breakdown -->
             <div class="space-y-8">
-                <div v-for="(courses, semesterName) in registrations" :key="semesterName" class="space-y-4">
-                    <Card class="border-none shadow-md overflow-hidden rounded-2xl">
-                        <CardHeader class="bg-muted/30 pb-4">
-                            <div class="flex justify-between items-center">
-                                <div class="flex items-center gap-2">
-                                    <BookOpen class="w-5 h-5 text-primary" />
-                                    <CardTitle class="text-lg font-bold">{{ semesterName }}</CardTitle>
-                                </div>
-                                <Badge variant="outline" class="bg-primary/5 text-primary border-primary/20 px-3 py-1 font-semibold">
-                                    {{ courses.reduce((sum, r) => sum + Number(r.course?.units || 0), 0) }} Units Registered
-                                </Badge>
-                            </div>
-                        </CardHeader>
-                        <CardContent class="p-0">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead class="pl-8">Course Code</TableHead>
-                                        <TableHead>Course Title</TableHead>
-                                        <TableHead class="text-right pr-8">Units</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    <TableRow v-for="reg in courses" :key="reg.id" class="hover:bg-muted/10">
-                                        <TableCell class="pl-8 font-mono font-bold text-primary">{{ reg.course?.code }}</TableCell>
-                                        <TableCell class="font-semibold text-gray-800">{{ reg.course?.title }}</TableCell>
-                                        <TableCell class="text-right pr-8 font-bold">{{ reg.course?.units }}</TableCell>
-                                    </TableRow>
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
-                </div>
+                <SemesterCoursesTable
+                    v-for="(courses, semesterName) in registrations"
+                    :key="semesterName"
+                    :semester-name="String(semesterName)"
+                    :total-units="courses.reduce((sum, r) => sum + Number(r.course?.units || 0), 0)"
+                    :items="courses"
+                />
             </div>
 
             <!-- Footer Summary -->

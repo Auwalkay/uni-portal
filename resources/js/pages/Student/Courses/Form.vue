@@ -3,6 +3,7 @@ import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import StudentLayout from '@/layouts/StudentLayout.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
+import SummerFeeBanner from '@/components/Courses/SummerFeeBanner.vue';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -422,35 +423,18 @@ const getSemesterCourses = (semesterCode: string) => {
                 <!-- PREVIEW SECTION -->
                 <div v-show="isSummerActive || selectedCourses.length > 0" class="mb-8 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden animate-in fade-in zoom-in-95 duration-300">
                     <!-- Summer / Per-Course Fee Calculation Banner -->
-                    <div v-if="isSummerActive || perCourseFeeConfig?.is_per_course" class="p-4 bg-purple-900 text-white flex flex-wrap items-center justify-between gap-4 border-b border-purple-800">
-                        <div class="flex items-center gap-3">
-                            <div class="p-2 bg-purple-800 rounded-lg text-purple-200">
-                                <CreditCard class="w-5 h-5" />
-                            </div>
-                            <div>
-                                <h4 class="font-bold text-sm text-purple-100">Summer Semester Fee Calculation</h4>
-                                <p v-if="isSummerActive && summerSelectedCourses.length === 0" class="text-xs text-purple-300">
-                                    Select courses below to calculate your Summer total (Base Fee: ₦{{ Number(summerFeeConfig?.base_amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 }) }}<span v-if="summerPerCourseRate > 0"> + ₦{{ summerPerCourseRate.toLocaleString('en-NG', { minimumFractionDigits: 2 }) }}/course</span>).
-                                </p>
-                                <p v-else class="text-xs text-purple-300">
-                                    <span v-if="summerBaseFee > 0">Base Fee: ₦{{ summerBaseFee.toLocaleString('en-NG', { minimumFractionDigits: 2 }) }}</span>
-                                    <span v-if="summerBaseFee > 0 && summerPerCourseRate > 0"> + </span>
-                                    <span v-if="summerPerCourseRate > 0">Per-Course: ₦{{ summerPerCourseRate.toLocaleString('en-NG', { minimumFractionDigits: 2 }) }} × {{ isSummerActive ? summerSelectedCourses.length : form.courses.length }} course(s)</span>
-                                </p>
-                            </div>
-                        </div>
-                        <div class="text-right">
-                            <span class="text-[10px] uppercase tracking-wider font-semibold text-purple-300 block">
-                                {{ isSummerActive && summerPaidAmount > 0 ? 'Balance Due' : 'Total Summer Cost' }}
-                            </span>
-                            <span class="text-2xl font-bold font-mono text-amber-300">
-                                ₦{{ (isSummerActive ? (summerPaidAmount > 0 ? summerBalanceDue : totalSummerFee) : totalPerCourseFee).toLocaleString('en-NG', { minimumFractionDigits: 2 }) }}
-                            </span>
-                            <span v-if="isSummerActive && summerPaidAmount > 0" class="block text-[11px] text-purple-200">
-                                Total: ₦{{ totalSummerFee.toLocaleString('en-NG', { minimumFractionDigits: 2 }) }} · Paid: ₦{{ summerPaidAmount.toLocaleString('en-NG', { minimumFractionDigits: 2 }) }}
-                            </span>
-                        </div>
-                    </div>
+                    <SummerFeeBanner
+                        v-if="isSummerActive || perCourseFeeConfig?.is_per_course"
+                        :is-summer-active="isSummerActive"
+                        :selected-count="isSummerActive ? summerSelectedCourses.length : form.courses.length"
+                        :configured-base-amount="Number(summerFeeConfig?.base_amount || 0)"
+                        :base-fee="summerBaseFee"
+                        :per-course-rate="summerPerCourseRate"
+                        :total-summer-fee="totalSummerFee"
+                        :total-per-course-fee="totalPerCourseFee"
+                        :paid-amount="summerPaidAmount"
+                        :balance-due="summerBalanceDue"
+                    />
 
                     <div class="bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 p-5 md:p-6 flex flex-wrap items-center justify-between gap-4">
                         <div class="flex items-center gap-3">
