@@ -17,14 +17,11 @@ Route::middleware(['permission:manage_exams|view_exams|create_exams|edit_exams|d
     Route::post('exams/toggle-global-attendance', [ExamScheduleController::class, 'toggleGlobalAttendanceClearance'])->name('exams.toggle_global_attendance')->middleware('permission:manage_exams|publish_exams');
     Route::post('exams/toggle-global-docket', [ExamScheduleController::class, 'toggleGlobalDocketAccess'])->name('exams.toggle_global_docket')->middleware('permission:manage_exams|publish_exams');
     Route::get('exams/create', [ExamScheduleController::class, 'create'])->name('exams.create')->middleware('permission:manage_exams|create_exams');
-    Route::get('exams/scanner', [ExamScheduleController::class, 'scanner'])->name('exams.scanner')->middleware('permission:manage_exams|scan_exam_cards|mark_exam_attendance');
     Route::get('exams/incidents', [ExamScheduleController::class, 'incidentsIndex'])->name('exams.incidents.index')->middleware('permission:manage_exams|log_exam_incidents');
     Route::post('exams/incidents', [ExamScheduleController::class, 'storeIncident'])->name('exams.incidents.general_store')->middleware('permission:manage_exams|log_exam_incidents');
     Route::post('exams', [ExamScheduleController::class, 'store'])->name('exams.store')->middleware('permission:manage_exams|create_exams');
     Route::post('exams/import', [ExamScheduleController::class, 'import'])->name('exams.import')->middleware('permission:manage_exams|create_exams');
     Route::get('exams/template', [ExamScheduleController::class, 'downloadTemplate'])->name('exams.template');
-    Route::get('exams/verify-pass/{token}', [ExamScheduleController::class, 'verifyPass'])->name('exams.verify_pass')->middleware('permission:manage_exams|scan_exam_cards|mark_exam_attendance');
-    Route::post('exams/mark-attendance', [ExamScheduleController::class, 'markAttendance'])->name('exams.mark_attendance')->middleware('permission:manage_exams|mark_exam_attendance|scan_exam_cards');
     Route::get('exams/{exam}/edit', [ExamScheduleController::class, 'edit'])->name('exams.edit')->middleware('permission:manage_exams|edit_exams');
     Route::put('exams/{exam}', [ExamScheduleController::class, 'update'])->name('exams.update')->middleware('permission:manage_exams|edit_exams');
     Route::delete('exams/{exam}', [ExamScheduleController::class, 'destroy'])->name('exams.destroy')->middleware('permission:manage_exams|delete_exams');
