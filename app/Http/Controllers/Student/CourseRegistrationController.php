@@ -144,7 +144,10 @@ class CourseRegistrationController extends Controller
             return back()->with('error', 'Course registration is currently closed for this session.');
         }
 
-        $paymentInfo = $this->resolveSchoolFeePayment((string) Auth::id(), (string) $currentSession->id);
+        $isSummerSession = $currentSession->type === 'summer';
+        $paymentInfo = $isSummerSession
+            ? ['hasPaid' => true, 'isPartial' => false]
+            : $this->resolveSchoolFeePayment((string) Auth::id(), (string) $currentSession->id);
 
         if (!$paymentInfo['hasPaid']) {
             return redirect()->route('student.payments.index')
@@ -157,6 +160,7 @@ class CourseRegistrationController extends Controller
         $locks = $this->getSemesterRegistrationLocks($semesters, $paymentInfo['isPartial']);
         $semMap = $this->resolveSessionSemesters($semesters);
         $thirdSemester = $semMap['3'];
+        $isSummerActive = ($currentSemester?->getSemesterCode() === '3') || $isSummerSession;
 
         if ($locks['1'] && $locks['2'] && (! $thirdSemester || $locks['3'])) {
             return redirect()->route('student.courses.index')
@@ -173,7 +177,9 @@ class CourseRegistrationController extends Controller
         }
 
         $programme = $student->program;
-        $maxUnits = $programme ? $programme->max_credit_units : 24;
+        $maxUnits = $isSummerActive
+            ? $currentSession->resolveSummerMaxUnits()
+            : ($programme ? $programme->max_credit_units : 24);
 
         $faculties = AcademicCacheService::getAllFaculties(true);
         $departments = AcademicCacheService::getAcademicDepartments(true);
@@ -181,15 +187,27 @@ class CourseRegistrationController extends Controller
 
         $availableCourses = $this->getAvailableCourses($student, $currentSession, $department, $request);
 
-        $registeredCourses = CourseRegistration::where('student_id', $student->id)
+        $registeredCourseRecords = CourseRegistration::where('student_id', $student->id)
             ->where('session_id', $currentSession->id)
+            ->when($isSummerActive && $thirdSemester, fn ($q) => $q->where('semester_id', $thirdSemester->id))
             ->whereHas('course', fn ($q) => $q->where('is_active', true))
             ->with(['course' => fn ($q) => $q->where('is_active', true)])
-            ->get()
+            ->get();
+
+        $registeredCourses = $registeredCourseRecords
             ->pluck('course')
             ->filter();
 
         $registeredCourseIds = $registeredCourses->pluck('id')->values()->all();
+
+        $summerInvoice = $isSummerActive
+            ? Invoice::where('user_id', Auth::id())
+                ->where('session_id', $currentSession->id)
+                ->where('type', 'summer_fee')
+                ->first()
+            : null;
+        $hasPaidSummer = $summerInvoice && ($summerInvoice->status === 'paid' || (float) $summerInvoice->paid_amount > 0);
+        $lockedRegularCourseIds = ($isSummerActive && $hasPaidSummer) ? $registeredCourseIds : [];
 
         $perCourseFeeConfig = FeeConfiguration::where('session_id', $currentSession->id)
             ->where('is_per_course', true)
@@ -213,7 +231,16 @@ class CourseRegistrationController extends Controller
             'courses' => $availableCourses,
             'registeredCourses' => $registeredCourses,
             'registeredCourseIds' => $registeredCourseIds,
+            'lockedRegularCourseIds' => $lockedRegularCourseIds,
+            'isSummerActive' => $isSummerActive,
             'maxUnits' => $maxUnits,
+            'summerFeeConfig' => $isSummerActive ? [
+                'base_amount' => $currentSession->resolveSummerFeeAmount(),
+                'per_course_amount' => $perCourseFeeConfig
+                    ? (float) $perCourseFeeConfig->amount
+                    : (float) \App\Models\SystemSetting::get('summer_per_course_fee', 0),
+                'paid_amount' => $summerInvoice ? (float) ($summerInvoice->paid_amount ?? 0) : 0.0,
+            ] : null,
             'perCourseFeeConfig' => $perCourseFeeConfig ? [
                 'amount' => (float) $perCourseFeeConfig->amount,
                 'is_per_course' => true,
@@ -234,9 +261,11 @@ class CourseRegistrationController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'courses' => 'required|array',
+            'courses' => 'nullable|array',
             'courses.*' => 'exists:courses,id',
         ]);
+
+        $courseIds = $request->input('courses', []);
 
         $student = Student::where('user_id', Auth::id())->with('program')->firstOrFail();
         $currentSession = $student->resolveCurrentSession() ?? Session::current();
@@ -249,7 +278,10 @@ class CourseRegistrationController extends Controller
             return back()->with('error', 'Course registration is currently closed for this academic session.');
         }
 
-        $paymentInfo = $this->resolveSchoolFeePayment((string) Auth::id(), (string) $currentSession->id);
+        $isSummerSession = $currentSession->type === 'summer';
+        $paymentInfo = $isSummerSession
+            ? ['hasPaid' => true, 'isPartial' => false]
+            : $this->resolveSchoolFeePayment((string) Auth::id(), (string) $currentSession->id);
 
         if (!$paymentInfo['hasPaid']) {
             return redirect()->route('student.payments.index')
@@ -263,17 +295,117 @@ class CourseRegistrationController extends Controller
         $firstSemester = $semMap['1'];
         $secondSemester = $semMap['2'];
         $thirdSemester = $semMap['3'];
+        $isSummerActive = ($currentSemester?->getSemesterCode() === '3') || $isSummerSession;
 
         $programme = $student->program;
-        $maxUnits = $programme ? $programme->max_credit_units : 24;
+        $maxUnits = $isSummerActive
+            ? $currentSession->resolveSummerMaxUnits()
+            : ($programme ? $programme->max_credit_units : 24);
 
-        $selectedCourses = Course::whereIn('id', $request->courses)->where('is_active', true)->get();
-        if ($selectedCourses->count() !== count($request->courses)) {
+        $selectedCourses = empty($courseIds)
+            ? collect()
+            : Course::whereIn('id', $courseIds)->where('is_active', true)->get();
+        if ($selectedCourses->count() !== count($courseIds)) {
             return back()->with('error', 'One or more selected courses are inactive or no longer available for registration.');
         }
         $firstSemCourses = $selectedCourses->filter(fn ($c) => $this->normalizeCourseSemester($c->semester) === '1');
         $secondSemCourses = $selectedCourses->filter(fn ($c) => $this->normalizeCourseSemester($c->semester) === '2');
         $thirdSemCourses = $selectedCourses->filter(fn ($c) => $this->normalizeCourseSemester($c->semester) === '3');
+
+        $existingRegistrations = CourseRegistration::where('student_id', $student->id)
+            ->where('session_id', $currentSession->id)
+            ->with('course')
+            ->get();
+
+        // Enforce Locks on Semester-specific changes
+        $locks = $this->getSemesterRegistrationLocks($semesters, $paymentInfo['isPartial']);
+
+        if ($isSummerActive && $thirdSemester) {
+            if ($locks['3']) {
+                return back()->with('error', 'Summer Semester registration is closed and cannot be modified.');
+            }
+
+            $summerCourses = $selectedCourses;
+
+            $existingSummerInvoice = Invoice::where('user_id', $student->user_id)
+                ->where('session_id', $currentSession->id)
+                ->where('type', 'summer_fee')
+                ->where(function ($q) {
+                    $q->where('status', 'paid')->orWhere('paid_amount', '>', 0);
+                })
+                ->first();
+
+            if ($existingSummerInvoice) {
+                $existingSummerCourseIds = $existingRegistrations
+                    ->filter(fn ($r) => (string) $r->semester_id === (string) $thirdSemester->id)
+                    ->pluck('course_id')
+                    ->map(fn ($id) => (string) $id)
+                    ->toArray();
+                $newSummerCourseIds = $summerCourses->pluck('id')->map(fn ($id) => (string) $id)->toArray();
+
+                if (! empty(array_diff($existingSummerCourseIds, $newSummerCourseIds))) {
+                    return back()->with('error', 'You cannot unregister Summer courses that have already been paid for.');
+                }
+            }
+
+            if ($summerCourses->isEmpty()) {
+                if ($existingSummerInvoice) {
+                    return back()->with('error', 'Your Summer Fee has already been paid. Please contact Bursary/Admin to cancel your Summer registration.');
+                }
+            }
+
+            if ($summerCourses->sum('units') > $maxUnits) {
+                return back()->with('error', "Maximum of {$maxUnits} units allowed for Summer Semester.");
+            }
+
+            $this->syncCourseRegistrations(
+                $student,
+                $currentSession,
+                $firstSemester,
+                $secondSemester,
+                collect(),
+                collect(),
+                $thirdSemester,
+                $summerCourses,
+                ['1' => true, '2' => true, '3' => false]
+            );
+
+            if ($summerCourses->isEmpty()) {
+                $pendingSummerInvoices = Invoice::where('user_id', $student->user_id)
+                    ->where('session_id', $currentSession->id)
+                    ->where('type', 'summer_fee')
+                    ->where('status', 'pending')
+                    ->where('paid_amount', '<=', 0)
+                    ->get();
+
+                foreach ($pendingSummerInvoices as $pendingInv) {
+                    $pendingInv->items()->delete();
+                    $pendingInv->update(['status' => 'cancelled']);
+                    $pendingInv->delete();
+                }
+
+                return to_route('student.courses.index')->with('success', 'Summer course registration cleared and pending Summer Fee invoice cancelled.');
+            }
+
+            $feeService = app(FeeService::class);
+            $invoice = $feeService->generatePerCourseInvoice($student, $currentSession, $thirdSemester, $summerCourses);
+
+            if ($invoice && $invoice->status !== 'paid') {
+                $balanceDue = max(0, (float) $invoice->amount - (float) ($invoice->paid_amount ?? 0));
+                $msg = (float) ($invoice->paid_amount ?? 0) > 0
+                    ? "Additional Summer course(s) added! Please pay the remaining balance of ₦" . number_format($balanceDue, 2) . "."
+                    : "Summer course registration submitted! A Summer Fee invoice of ₦" . number_format($invoice->amount, 2) . " (" . $summerCourses->count() . " course(s)) has been generated. Please complete payment.";
+
+                return to_route('student.payments.index')
+                    ->with('info', $msg);
+            }
+
+            return to_route('student.courses.index')->with('success', 'Summer course registration updated successfully.');
+        }
+
+        if (empty($courseIds)) {
+            return back()->with('error', 'Please select at least one course.');
+        }
 
         if ($paymentInfo['isPartial'] && ($secondSemCourses->isNotEmpty() || $thirdSemCourses->isNotEmpty())) {
             return back()->with('error', 'Because you made a partial school fee payment, you are only allowed to register for First Semester courses. Full payment of school fees is required to register for Second Semester courses.');
@@ -289,18 +421,10 @@ class CourseRegistrationController extends Controller
             return back()->with('error', "Maximum of {$maxUnits} units allowed for Third Trimester.");
         }
 
-        // Enforce Locks on Semester-specific changes
-        $locks = $this->getSemesterRegistrationLocks($semesters, $paymentInfo['isPartial']);
-
         $allLocked = $locks['1'] && $locks['2'] && (!$thirdSemester || $locks['3']);
         if ($allLocked) {
             return back()->with('error', 'Course registration is currently closed for all semesters.');
         }
-
-        $existingRegistrations = CourseRegistration::where('student_id', $student->id)
-            ->where('session_id', $currentSession->id)
-            ->with('course')
-            ->get();
 
         $existingFirstSemIds = $existingRegistrations->filter(fn ($r) => $this->normalizeCourseSemester($r->course?->semester) === '1')->pluck('course_id')->toArray();
         $newFirstSemIds = $firstSemCourses->pluck('id')->toArray();
@@ -361,6 +485,29 @@ class CourseRegistrationController extends Controller
             ? Session::findOrFail($sessionId)
             : ($student->resolveCurrentSession() ?? Session::where('is_current', true)->firstOrFail());
 
+        $requestedSemesterId = $request->query('semester_id');
+        $targetSemester = null;
+
+        if ($requestedSemesterId === 'all') {
+            $targetSemester = null;
+        } elseif (! empty($requestedSemesterId)) {
+            $targetSemester = Semester::where('session_id', $session->id)->findOrFail($requestedSemesterId);
+        } else {
+            $targetSemester = Semester::where('session_id', $session->id)->where('is_current', true)->first();
+        }
+
+        $includesSummer = ! $targetSemester || $targetSemester->getSemesterCode() === '3';
+        $hasUnpaidSummerFee = $includesSummer && Invoice::where('user_id', Auth::id())
+            ->where('session_id', $session->id)
+            ->where('type', 'summer_fee')
+            ->where('status', '!=', 'paid')
+            ->exists();
+
+        if ($hasUnpaidSummerFee) {
+            return redirect()->route('student.payments.index')
+                ->with('error', 'You must complete your Summer Fee payment before downloading your course form.');
+        }
+
         $programme = $student->program;
         $overrides = $programme
             ? DB::table('course_programme')->where('programme_id', $programme->id)->pluck('is_compulsory', 'course_id')
@@ -368,6 +515,7 @@ class CourseRegistrationController extends Controller
 
         $registrations = CourseRegistration::where('student_id', $student->id)
             ->where('session_id', $session->id)
+            ->when($targetSemester, fn ($q) => $q->where('semester_id', $targetSemester->id))
             ->with(['course.department', 'semester'])
             ->get();
 
@@ -387,7 +535,7 @@ class CourseRegistrationController extends Controller
             'student' => $student,
             'registrations' => $groupedRegistrations,
             'session' => $session,
-            'semester' => null,
+            'semester' => $targetSemester,
             'total_units' => $registrations->sum('course.units'),
         ]);
 

@@ -4,6 +4,7 @@ import StudentLayout from '@/layouts/StudentLayout.vue';
 import { Button } from '@/components/ui/button';
 import { Check, Download, LayoutDashboard, ReceiptText, ArrowRight } from 'lucide-vue-next';
 import { route } from 'ziggy-js';
+import { useFormatting } from '@/composables/useFormatting';
 
 const props = defineProps<{
     payment: {
@@ -18,9 +19,7 @@ const props = defineProps<{
     };
 }>();
 
-const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN' }).format(amount);
-};
+const { formatCurrency } = useFormatting();
 
 const formatType = (type: string) => {
     return type.replace('_', ' ').toUpperCase();

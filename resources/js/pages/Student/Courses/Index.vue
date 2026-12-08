@@ -2,6 +2,8 @@
 import { Head, Link } from '@inertiajs/vue3';
 import { computed, ref, onMounted } from 'vue';
 import StudentLayout from '@/layouts/StudentLayout.vue';
+import SemesterPrintControl from '@/components/Courses/SemesterPrintControl.vue';
+import SemesterCoursesTable from '@/components/Courses/SemesterCoursesTable.vue';
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +29,7 @@ const hasCurrentRegistration = computed(() => {
 });
 
 // Selected Session State
-const selectedSessionId = ref<number | null>(null);
+const selectedSessionId = ref<string | number | null>(null);
 
 // Initialize selected session
 onMounted(() => {
@@ -42,7 +44,7 @@ const selectedSessionRecord = computed(() => {
     return props.history.find(h => h.id === selectedSessionId.value);
 });
 
-const selectSession = (sessionId: number) => {
+const selectSession = (sessionId: string | number) => {
     selectedSessionId.value = sessionId;
 };
 </script>
@@ -245,17 +247,13 @@ const selectSession = (sessionId: number) => {
                                                 </span>
                                             </div>
                                         </div>
-                                        <div class="flex-shrink-0 relative z-10 flex gap-2">
-                                             <a 
+                                        <div class="flex-shrink-0 relative z-10">
+                                            <SemesterPrintControl
                                                 v-if="selectedSessionRecord.id"
-                                                :href="route('student.courses.form', { session_id: selectedSessionRecord.id })" 
-                                                target="_blank"
-                                             > 
-                                                <Button variant="outline" class="gap-2 border-gray-200 hover:bg-white hover:border-emerald-200 hover:text-emerald-700 shadow-sm transition-all h-10 px-4 group/btn bg-white">
-                                                    <Printer class="w-4 h-4 text-gray-400 group-hover/btn:text-emerald-500 transition-colors" />
-                                                    Print Form
-                                                </Button>
-                                             </a>
+                                                :semesters="selectedSessionRecord.semesters"
+                                                :build-href="(semId) => route('student.courses.form', { session_id: selectedSessionRecord.id, semester_id: semId })"
+                                                button-label="Print Form"
+                                            />
                                         </div>
 
                                     </div>
@@ -263,50 +261,13 @@ const selectSession = (sessionId: number) => {
 
                                  <!-- Semester Cards -->
                                  <div class="space-y-8">
-                                    <div v-for="semester in selectedSessionRecord.semesters" :key="semester.id" class="space-y-4">
-                                         <div class="flex items-end justify-between px-2 pb-2 border-b border-gray-100">
-                                            <h3 class="text-xl font-bold flex items-center gap-3 text-gray-800">
-                                                <span class="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-                                                    <CalendarDays class="h-4 w-4" />
-                                                </span>
-                                                {{ semester.name }} Semester
-                                            </h3>
-                                            <Badge variant="secondary" class="font-mono text-xs bg-gray-100/80 text-gray-600 hover:bg-gray-100 border-0">
-                                                {{ semester.total_units }} Credit Units
-                                            </Badge>
-                                        </div>
-
-                                        <div class="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden ring-1 ring-black/[0.02]">
-                                            <Table>
-                                                <TableHeader class="bg-gray-50/80 backdrop-blur-sm border-b border-gray-100">
-                                                    <TableRow class="hover:bg-transparent border-0">
-                                                        <TableHead class="w-[120px] font-bold text-gray-600 uppercase text-[11px] tracking-wider py-4 pl-6">Code</TableHead>
-                                                        <TableHead class="font-bold text-gray-600 uppercase text-[11px] tracking-wider py-4">Course Title</TableHead>
-                                                        <TableHead class="w-[100px] text-center font-bold text-gray-600 uppercase text-[11px] tracking-wider py-4">Units</TableHead>
-                                                        <TableHead class="w-[120px] font-bold text-gray-600 uppercase text-[11px] tracking-wider py-4">Type</TableHead>
-                                                        <TableHead class="w-[100px] text-center font-bold text-gray-600 uppercase text-[11px] tracking-wider py-4 pr-6">Level</TableHead>
-                                                    </TableRow>
-                                                </TableHeader>
-                                                <TableBody>
-                                                    <TableRow v-for="course in semester.courses" :key="course.id" class="hover:bg-emerald-50/30 transition-colors border-b border-gray-50 last:border-0 group">
-                                                        <TableCell class="font-mono font-semibold text-emerald-700 py-4 pl-6 group-hover:text-emerald-800">{{ course.code }}</TableCell>
-                                                        <TableCell class="py-4 font-medium text-gray-700 group-hover:text-gray-900">{{ course.title }}</TableCell>
-                                                        <TableCell class="text-center py-4 text-gray-600 font-medium">{{ course.units }}</TableCell>
-                                                        <TableCell class="py-4">
-                                                            <Badge 
-                                                                :variant="course.is_compulsory ? 'default' : 'secondary'" 
-                                                                class="text-[10px] h-6 px-2.5 font-semibold tracking-wide border shadow-none"
-                                                                :class="course.is_compulsory ? 'bg-gray-900 text-white hover:bg-gray-800' : 'bg-white text-gray-500 border-gray-200 hover:bg-gray-50'"
-                                                            >
-                                                                {{ course.is_compulsory ? 'CORE' : 'ELECTIVE' }}
-                                                            </Badge>
-                                                        </TableCell>
-                                                        <TableCell class="text-center text-muted-foreground py-4 pr-6">{{ course.level }}</TableCell>
-                                                    </TableRow>
-                                                </TableBody>
-                                            </Table>
-                                        </div>
-                                    </div>
+                                    <SemesterCoursesTable
+                                        v-for="semester in selectedSessionRecord.semesters"
+                                        :key="semester.id"
+                                        :semester-name="`${semester.name} Semester`"
+                                        :total-units="semester.total_units"
+                                        :items="semester.courses"
+                                    />
                                  </div>
                             </div>
                         </Transition>

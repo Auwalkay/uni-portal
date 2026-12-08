@@ -372,12 +372,32 @@ class ExamManagementService
 
         // Fee clearance check (read-only: expired 0-paid non-school-fee invoices are ignored without mutating DB)
         $isSecondSem = $semester?->requiresFullFeeClearance() ?? false;
+        $isSummerSession = $session?->type === 'summer';
+        $isSummerSemester = ($semester?->getSemesterCode() === '3') || $isSummerSession;
 
-        if ($isSecondSem) {
+        if ($isSummerSession) {
             $pendingInvoices = Invoice::where('user_id', $student->user_id)
                 ->whereNotIn('status', ['paid', 'cancelled'])
                 ->where(function ($q) {
-                    $q->where('type', 'school_fee')
+                    $q->whereIn('type', ['school_fee', 'summer_fee'])
+                        ->orWhere('paid_amount', '>', 0)
+                        ->orWhereNull('due_date')
+                        ->orWhere('due_date', '>=', now());
+                })
+                ->count();
+
+            $hasSummerFeePaid = Invoice::where('user_id', $student->user_id)
+                ->where('type', 'summer_fee')
+                ->when($session, fn ($q) => $q->where('session_id', $session->id))
+                ->where('status', 'paid')
+                ->exists();
+
+            $isFeeCleared = ($pendingInvoices === 0 && $hasSummerFeePaid);
+        } elseif ($isSecondSem) {
+            $pendingInvoices = Invoice::where('user_id', $student->user_id)
+                ->whereNotIn('status', ['paid', 'cancelled'])
+                ->where(function ($q) {
+                    $q->whereIn('type', ['school_fee', 'summer_fee'])
                         ->orWhere('paid_amount', '>', 0)
                         ->orWhereNull('due_date')
                         ->orWhere('due_date', '>=', now());
@@ -390,7 +410,13 @@ class ExamManagementService
                 ->where('status', 'paid')
                 ->exists();
 
-            $isFeeCleared = ($pendingInvoices === 0 && $hasSchoolFeePaid);
+            $hasSummerFeeClearance = ! $isSummerSemester || Invoice::where('user_id', $student->user_id)
+                ->where('type', 'summer_fee')
+                ->when($session, fn ($q) => $q->where('session_id', $session->id))
+                ->where('status', 'paid')
+                ->exists();
+
+            $isFeeCleared = ($pendingInvoices === 0 && $hasSchoolFeePaid && $hasSummerFeeClearance);
         } else {
             $pendingInvoices = Invoice::where('user_id', $student->user_id)
                 ->whereNotIn('status', ['paid', 'partial', 'cancelled'])

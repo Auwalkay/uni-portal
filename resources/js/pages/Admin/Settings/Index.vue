@@ -51,6 +51,9 @@ const props = defineProps<{
         admin_charge_amount: string | number;
         admin_charge_enabled: boolean;
         admin_charge_splittable: boolean;
+        summer_fee_amount: string | number;
+        summer_per_course_fee?: string | number;
+        summer_max_units?: number;
         payment_gateway: string;
         application_fee: string | number;
         pg_application_fee: string | number;
@@ -89,6 +92,12 @@ const adminChargeForm = useForm({
     amount: props.settings.admin_charge_amount,
     enabled: props.settings.admin_charge_enabled,
     splittable: props.settings.admin_charge_splittable
+});
+
+const summerFeeForm = useForm({
+    amount: props.settings.summer_fee_amount ?? 100000,
+    per_course_fee: props.settings.summer_per_course_fee ?? 0,
+    max_units: props.settings.summer_max_units ?? 20,
 });
 
 const gatewayForm = useForm({
@@ -329,6 +338,66 @@ const submitSetting = () => {
                 timer: 3000
             });
         }
+    });
+};
+
+const submitSummerPerCourseFee = () => {
+    router.post(route('admin.settings.update'), {
+        key: 'summer_per_course_fee',
+        value: summerFeeForm.per_course_fee,
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            Swal.fire({
+                icon: 'success',
+                title: 'Updated',
+                text: 'Summer per-course fee updated',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 3000,
+            });
+        },
+    });
+};
+
+const submitSummerMaxUnits = () => {
+    router.post(route('admin.settings.update'), {
+        key: 'summer_max_units',
+        value: summerFeeForm.max_units,
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            Swal.fire({
+                icon: 'success',
+                title: 'Updated',
+                text: 'Summer semester max credit units updated',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 3000,
+            });
+        },
+    });
+};
+
+const submitSummerFee = () => {
+    router.post(route('admin.settings.update'), {
+        key: 'summer_fee_amount',
+        value: summerFeeForm.amount,
+    }, {
+        preserveScroll: true,
+        onSuccess: () => {
+            Swal.fire({
+                icon: 'success',
+                title: 'Updated',
+                text: 'Summer semester base fee updated',
+                toast: true,
+                position: 'top-end',
+                showConfirmButton: false,
+                timer: 3000,
+            });
+        },
     });
 };
 
@@ -736,6 +805,54 @@ const settingsModules = [
                         <Button @click="submitAdminCharge" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white">
                             Update Financials
                         </Button>
+                        <div class="border-t border-indigo-200/70 pt-4 space-y-2">
+                            <Label for="summer_fee_amount">Summer Semester Base Fee (₦)</Label>
+                            <p class="text-xs text-muted-foreground">Default base fee charged for Summer Semester enrollment (plus any per-course fee).</p>
+                            <div class="flex gap-2">
+                                <Input
+                                    id="summer_fee_amount"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    v-model="summerFeeForm.amount"
+                                />
+                                <Button type="button" variant="outline" @click="submitSummerFee">
+                                    Save
+                                </Button>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <Label for="summer_per_course_fee">Summer Per-Course Fee (₦)</Label>
+                            <p class="text-xs text-muted-foreground">Default per-course fee for Summer Semester if no session-level per-course rule is set (0 = none).</p>
+                            <div class="flex gap-2">
+                                <Input
+                                    id="summer_per_course_fee"
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    v-model="summerFeeForm.per_course_fee"
+                                />
+                                <Button type="button" variant="outline" @click="submitSummerPerCourseFee">
+                                    Save
+                                </Button>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <Label for="summer_max_units">Summer Max Credit Units</Label>
+                            <p class="text-xs text-muted-foreground">Default maximum credit units a student can register for Summer Semester (default 20).</p>
+                            <div class="flex gap-2">
+                                <Input
+                                    id="summer_max_units"
+                                    type="number"
+                                    min="1"
+                                    max="60"
+                                    v-model="summerFeeForm.max_units"
+                                />
+                                <Button type="button" variant="outline" @click="submitSummerMaxUnits">
+                                    Save
+                                </Button>
+                            </div>
+                        </div>
                     </CardContent>
                 </Card>
 

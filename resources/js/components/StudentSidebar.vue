@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
-import { markRaw } from 'vue';
-import { LayoutGrid, BookOpen, CreditCard, FileText, User, GraduationCap, CalendarClock, CalendarCheck, Home, LifeBuoy, Library, Activity, Megaphone, HelpCircle } from 'lucide-vue-next';
+import { Link, usePage } from '@inertiajs/vue3';
+import { computed, markRaw } from 'vue';
+import { LayoutGrid, BookOpen, Sun, CreditCard, FileText, User, GraduationCap, CalendarClock, CalendarCheck, Home, LifeBuoy, Library, Activity, Megaphone, HelpCircle } from 'lucide-vue-next';
 
 const RawLink = markRaw(Link);
 
@@ -20,7 +20,10 @@ import { type NavItem } from '@/types';
 
 import AppLogo from './AppLogo.vue';
 
-const mainNavItems: NavItem[] = [
+const page = usePage();
+const summerRegistrationOpen = computed(() => Boolean(page.props.summerRegistrationOpen));
+
+const mainNavItems = computed<NavItem[]>(() => [
     {
         title: 'Dashboard',
         href: '/student/dashboard',
@@ -46,6 +49,13 @@ const mainNavItems: NavItem[] = [
         href: '/student/courses',
         icon: BookOpen,
     },
+    ...(summerRegistrationOpen.value
+        ? [{
+            title: 'Register for Summer',
+            href: '/student/courses/register?mode=summer',
+            icon: Sun,
+        }]
+        : []),
     {
         title: 'Results',
         href: '/student/results',
@@ -91,7 +101,7 @@ const mainNavItems: NavItem[] = [
         href: '/student/manual',
         icon: HelpCircle,
     },
-];
+]);
 </script>
 
 <template>

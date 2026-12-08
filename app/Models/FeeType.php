@@ -22,6 +22,9 @@ class FeeType extends Model
                 $feeType->slug = \Illuminate\Support\Str::slug($feeType->name);
             }
         });
+
+        static::saved(fn () => \App\Services\AcademicCacheService::clearAll());
+        static::deleted(fn () => \App\Services\AcademicCacheService::clearAll());
     }
 
     protected $fillable = ['name', 'slug', 'description', 'is_one_time', 'is_per_course'];

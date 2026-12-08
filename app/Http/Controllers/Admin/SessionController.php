@@ -222,6 +222,9 @@ class SessionController extends Controller
             'session' => $session,
             'feeConfigurations' => $feeConfigurations,
             'feeTypes' => $feeTypes,
+            'faculties' => AcademicCacheService::getAllFaculties(),
+            'departments' => AcademicCacheService::getAllDepartments(),
+            'programs' => AcademicCacheService::getAllProgrammes(),
         ]);
     }
 
@@ -237,6 +240,8 @@ class SessionController extends Controller
             'second_semester_late_payment_deadline' => 'nullable|date',
             'second_semester_late_fee_type' => 'nullable|in:fixed,percentage',
             'second_semester_late_fee_amount' => 'nullable|numeric|min:0',
+            'summer_fee_amount' => 'nullable|numeric|min:0',
+            'summer_max_units' => 'nullable|integer|min:1|max:60',
             'sync_unpaid_invoices' => 'nullable|boolean',
         ]);
 

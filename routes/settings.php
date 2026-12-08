@@ -33,6 +33,13 @@ Route::middleware(['auth', 'verified'])->group(function () {
     require __DIR__.'/portals/student.php';
     require __DIR__.'/portals/staff.php';
 
+    // Exam QR Scanner & Attendance Verification (accessible to staff with scan_exam_cards without requiring access_admin_dashboard)
+    Route::prefix('admin')->name('admin.')->middleware(['permission:manage_exams|scan_exam_cards|mark_exam_attendance'])->group(function () {
+        Route::get('exams/scanner', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'scanner'])->name('exams.scanner');
+        Route::get('exams/verify-pass/{token}', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'verifyPass'])->name('exams.verify_pass');
+        Route::post('exams/mark-attendance', [\App\Http\Controllers\Admin\ExamScheduleController::class, 'markAttendance'])->name('exams.mark_attendance');
+    });
+
     // ADMIN & STAFF ROUTES
     Route::prefix('admin')->name('admin.')->middleware(['permission:access_admin_dashboard'])->group(function () {
         Route::get('/dashboard', [\App\Http\Controllers\Admin\DashboardController::class, 'index'])->name('dashboard');

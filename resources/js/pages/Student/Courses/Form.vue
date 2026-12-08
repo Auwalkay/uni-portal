@@ -3,6 +3,7 @@ import { Head, Link, useForm, router } from '@inertiajs/vue3';
 import { computed, ref, watch } from 'vue';
 import StudentLayout from '@/layouts/StudentLayout.vue';
 import SearchableSelect from '@/components/SearchableSelect.vue';
+import SummerFeeBanner from '@/components/Courses/SummerFeeBanner.vue';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -23,11 +24,18 @@ const props = defineProps<{
     isPartialPayment?: boolean;
     courses: any[];
     registeredCourseIds: number[];
+    lockedRegularCourseIds?: Array<number | string>;
+    isSummerActive?: boolean;
     registeredCourses: any[]; 
     faculties: any[];
     departments: any[];
     programmes?: any[];
     maxUnits: number; 
+    summerFeeConfig?: {
+        base_amount: number;
+        per_course_amount: number;
+        paid_amount?: number;
+    } | null;
     perCourseFeeConfig?: {
         amount: number;
         is_per_course: boolean;
@@ -41,16 +49,59 @@ const props = defineProps<{
     }
 }>();
 
+const lockedRegularCourseIdsSet = computed(() => new Set((props.lockedRegularCourseIds || []).map(id => String(id))));
+
+const summerSelectedCourses = computed(() => {
+    if (!props.isSummerActive) return [];
+    return selectedCourses.value;
+});
+
+const summerPerCourseRate = computed(() => {
+    if (props.summerFeeConfig) return Number(props.summerFeeConfig.per_course_amount || 0);
+    if (props.perCourseFeeConfig?.is_per_course) return Number(props.perCourseFeeConfig.amount || 0);
+    return 0;
+});
+
+const summerBaseFee = computed(() => {
+    if (!props.isSummerActive || !props.summerFeeConfig) return 0;
+    return summerSelectedCourses.value.length > 0 ? Number(props.summerFeeConfig.base_amount || 0) : 0;
+});
+
 const totalPerCourseFee = computed(() => {
+    if (props.isSummerActive) {
+        return summerSelectedCourses.value.length * summerPerCourseRate.value;
+    }
     if (!props.perCourseFeeConfig || !props.perCourseFeeConfig.is_per_course) return 0;
     return form.courses.length * Number(props.perCourseFeeConfig.amount || 0);
 });
+
+const totalSummerFee = computed(() => {
+    return summerBaseFee.value + totalPerCourseFee.value;
+});
+
+const summerPaidAmount = computed(() => {
+    return Number(props.summerFeeConfig?.paid_amount || 0);
+});
+
+const summerBalanceDue = computed(() => {
+    return Math.max(0, totalSummerFee.value - summerPaidAmount.value);
+});
+
+const isCourseLocked = (courseId: number | string, semesterCode: string) => {
+    if (props.isSummerActive) {
+        return Boolean(props.locks['3']) || lockedRegularCourseIdsSet.value.has(String(courseId));
+    }
+    return Boolean(props.locks[semesterCode]);
+};
 
 const form = useForm({
     courses: [...props.registeredCourseIds],
 });
 
 const isLocked = computed(() => {
+    if (props.isSummerActive) {
+        return Boolean(props.locks['3']);
+    }
     return semesterCodes.value.length > 0 && semesterCodes.value.every(code => !!props.locks[code]);
 });
 
@@ -226,7 +277,7 @@ const unitsThird = computed(() => getSemesterUnits('3'));
 const totalUnits = computed(() => selectedCourses.value.reduce((sum, c) => sum + (Number(c.units) || 0), 0));
 
 const toggleCourse = (courseId: number, semesterCode: string) => {
-    if (props.locks[semesterCode]) return;
+    if (isCourseLocked(courseId, semesterCode)) return;
 
     if (form.courses.includes(courseId)) {
         form.courses = form.courses.filter(id => id !== courseId);
@@ -236,7 +287,9 @@ const toggleCourse = (courseId: number, semesterCode: string) => {
         if (!course) return; 
 
         // Check Max Units Per Semester
-        const currentUnits = getSemesterUnits(semesterCode);
+        const currentUnits = props.isSummerActive
+            ? summerSelectedCourses.value.reduce((sum, c) => sum + (Number(c.units) || 0), 0)
+            : getSemesterUnits(semesterCode);
         
         if ((currentUnits + course.units) > props.maxUnits) {
              Swal.fire({
@@ -261,7 +314,7 @@ const removeCourse = (courseId: number) => {
     if (!course) return;
     
     // Check lock
-    if (props.locks[course.semester]) return;
+    if (isCourseLocked(courseId, String(course.semester))) return;
 
     if (form.courses.includes(courseId)) {
         form.courses = form.courses.filter(id => id !== courseId);
@@ -271,6 +324,10 @@ const removeCourse = (courseId: number) => {
 
 const submit = () => {
     if (form.courses.length === 0) {
+        if (props.isSummerActive && props.registeredCourseIds.length > 0) {
+            clearSummerRegistration();
+            return;
+        }
         Swal.fire({
              icon: 'warning',
              title: 'No Selection',
@@ -298,13 +355,31 @@ const submit = () => {
     });
 };
 
+const clearSummerRegistration = () => {
+    Swal.fire({
+        icon: 'warning',
+        title: 'Clear Summer Courses?',
+        text: 'This will remove all your Summer Semester courses and cancel any unpaid pending Summer Fee invoice.',
+        showCancelButton: true,
+        confirmButtonText: 'Yes, Clear Summer Courses',
+        confirmButtonColor: '#dc2626',
+    }).then((result) => {
+        if (!result.isConfirmed) return;
+        form.courses = [];
+        selectedCoursesMap.value.clear();
+        form.post(route('student.courses.store'), {
+            preserveScroll: true,
+        });
+    });
+};
+
 const getSemesterCourses = (semesterCode: string) => {
     return props.courses.filter(c => c.semester === semesterCode);
 };
 </script>
 
 <template>
-    <Head title="Course Registration" />
+    <Head :title="isSummerActive ? 'Summer Course Registration' : 'Course Registration'" />
 
     <StudentLayout>
         <div class="min-h-screen bg-gray-50/50 pb-24">
@@ -321,9 +396,13 @@ const getSemesterCourses = (semesterCode: string) => {
                              <span class="text-emerald-200/60 text-sm font-medium tracking-wide mx-2">/</span>
                              <span class="text-emerald-100 font-medium tracking-wide">{{ session?.name }}</span>
                         </div>
-                        <h1 class="text-3xl md:text-5xl font-bold tracking-tight text-white mb-2 font-display">Course Registration</h1>
+                        <h1 class="text-3xl md:text-5xl font-bold tracking-tight text-white mb-2 font-display">
+                            {{ isSummerActive ? 'Summer Course Registration' : 'Course Registration' }}
+                        </h1>
                         <p class="text-emerald-100/80 text-lg max-w-xl font-light leading-relaxed">
-                            Select courses for both first and second semesters. Watch your unit limits.
+                            {{ isSummerActive
+                                ? `Select the courses you want to register for Summer Semester (max ${maxUnits} units). Existing 1st and 2nd semester registrations will not be affected.`
+                                : 'Select courses for both first and second semesters. Watch your unit limits.' }}
                         </p>
                     </div>
                  </div>
@@ -342,25 +421,20 @@ const getSemesterCourses = (semesterCode: string) => {
                 </div>
 
                 <!-- PREVIEW SECTION -->
-                <div v-show="selectedCourses.length > 0" class="mb-8 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden animate-in fade-in zoom-in-95 duration-300">
+                <div v-show="isSummerActive || selectedCourses.length > 0" class="mb-8 bg-white rounded-2xl shadow-xl border border-gray-100 overflow-hidden animate-in fade-in zoom-in-95 duration-300">
                     <!-- Summer / Per-Course Fee Calculation Banner -->
-                    <div v-if="perCourseFeeConfig?.is_per_course" class="p-4 bg-purple-900 text-white flex flex-wrap items-center justify-between gap-4 border-b border-purple-800">
-                        <div class="flex items-center gap-3">
-                            <div class="p-2 bg-purple-800 rounded-lg text-purple-200">
-                                <CreditCard class="w-5 h-5" />
-                            </div>
-                            <div>
-                                <h4 class="font-bold text-sm text-purple-100">Per-Course Summer Fee Calculation</h4>
-                                <p class="text-xs text-purple-300">
-                                    Rate: ₦{{ Number(perCourseFeeConfig.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 }) }} per course × {{ form.courses.length }} course(s) selected
-                                </p>
-                            </div>
-                        </div>
-                        <div class="text-right">
-                            <span class="text-[10px] uppercase tracking-wider font-semibold text-purple-300 block">Total Summer Fee</span>
-                            <span class="text-2xl font-bold font-mono text-amber-300">₦{{ totalPerCourseFee.toLocaleString('en-NG', { minimumFractionDigits: 2 }) }}</span>
-                        </div>
-                    </div>
+                    <SummerFeeBanner
+                        v-if="isSummerActive || perCourseFeeConfig?.is_per_course"
+                        :is-summer-active="isSummerActive"
+                        :selected-count="isSummerActive ? summerSelectedCourses.length : form.courses.length"
+                        :configured-base-amount="Number(summerFeeConfig?.base_amount || 0)"
+                        :base-fee="summerBaseFee"
+                        :per-course-rate="summerPerCourseRate"
+                        :total-summer-fee="totalSummerFee"
+                        :total-per-course-fee="totalPerCourseFee"
+                        :paid-amount="summerPaidAmount"
+                        :balance-due="summerBalanceDue"
+                    />
 
                     <div class="bg-gradient-to-r from-gray-50 to-white border-b border-gray-100 p-5 md:p-6 flex flex-wrap items-center justify-between gap-4">
                         <div class="flex items-center gap-3">
@@ -396,7 +470,47 @@ const getSemesterCourses = (semesterCode: string) => {
                     </div>
 
                     <!-- Selected Items Grid -->
-                    <div class="grid grid-cols-1 divide-y divide-gray-100 bg-white" :class="semesterCodes.length === 3 ? 'md:grid-cols-3 md:divide-y-0 md:divide-x' : 'md:grid-cols-2 md:divide-y-0 md:divide-x'">
+                    <div v-if="isSummerActive" class="p-6 bg-purple-50/10">
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                            <h4 class="text-xs font-bold uppercase tracking-widest flex items-center gap-2 text-purple-800">
+                                <span class="w-2 h-2 rounded-full bg-purple-500 ring-4 ring-purple-50"></span>
+                                Summer Semester Selection ({{ totalUnits }} / {{ maxUnits }} Units)
+                            </h4>
+                            <Button
+                                v-if="!isLocked && summerPaidAmount <= 0 && (selectedCourses.length > 0 || registeredCourseIds.length > 0)"
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                class="text-red-600 border-red-200 hover:bg-red-50 h-7 text-xs"
+                                @click="clearSummerRegistration"
+                            >
+                                Clear Summer Courses
+                            </Button>
+                        </div>
+                        <div v-if="selectedCourses.length === 0" class="flex flex-col items-center justify-center py-6 text-center border-2 border-dashed rounded-xl border-purple-100 bg-purple-50/50">
+                            <span class="text-sm font-medium text-purple-800/60">No courses selected for Summer yet</span>
+                        </div>
+                        <div v-else class="flex flex-wrap gap-2">
+                            <div
+                                v-for="course in selectedCourses"
+                                :key="course.id"
+                                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50/70 text-purple-900 text-xs font-medium"
+                            >
+                                <span class="font-mono font-bold">{{ course.code }}</span>
+                                <span class="text-purple-700/80">({{ course.units }}u)</span>
+                                <button
+                                    v-if="!isCourseLocked(course.id, String(course.semester))"
+                                    type="button"
+                                    class="ml-1 text-purple-500 hover:text-purple-900"
+                                    @click="removeCourse(course.id)"
+                                >
+                                    <X class="w-3.5 h-3.5" />
+                                </button>
+                                <Lock v-else class="w-3 h-3 text-purple-500 ml-1" />
+                            </div>
+                        </div>
+                    </div>
+                    <div v-else class="grid grid-cols-1 divide-y divide-gray-100 bg-white" :class="semesterCodes.length === 3 ? 'md:grid-cols-3 md:divide-y-0 md:divide-x' : 'md:grid-cols-2 md:divide-y-0 md:divide-x'">
                         <div v-for="semCode in semesterCodes" :key="semCode" class="p-6" :class="semCode === '1' ? 'bg-emerald-50/10' : (semCode === '2' ? 'bg-blue-50/10' : 'bg-purple-50/10')">
                             <h4 class="text-xs font-bold uppercase tracking-widest mb-4 flex items-center gap-2"
                                 :class="semCode === '1' ? 'text-emerald-800' : (semCode === '2' ? 'text-blue-800' : 'text-purple-800')">
@@ -531,7 +645,8 @@ const getSemesterCourses = (semesterCode: string) => {
                                     <div>
                                         <h3 class="text-xl font-bold text-gray-900 tracking-tight">{{ getSemesterTitle(semCode) }}</h3>
                                         <div class="flex items-center gap-2 text-sm mt-0.5">
-                                            <span v-if="locks[semCode]" class="text-red-600 font-bold flex items-center gap-1"><Lock class="w-3 h-3" /> Locked</span>
+                                            <span v-if="locks[semCode] && !isSummerActive" class="text-red-600 font-bold flex items-center gap-1"><Lock class="w-3 h-3" /> Locked</span>
+                                            <span v-else-if="isSummerActive && locks['3']" class="text-red-600 font-bold flex items-center gap-1"><Lock class="w-3 h-3" /> Locked</span>
                                             <span v-else class="text-green-600 font-bold flex items-center gap-1">Registration Open</span>
                                             <span class="text-gray-300">|</span>
                                             <span class="text-muted-foreground">{{ getSemesterCourses(semCode).length }} Courses Available</span>
@@ -580,7 +695,7 @@ const getSemesterCourses = (semesterCode: string) => {
                                             :key="course.id" 
                                             class="cursor-pointer transition-all duration-200 border-b border-gray-50 last:border-0 group"
                                             :class="[
-                                                locks[semCode] ? 'opacity-50 grayscale cursor-not-allowed bg-gray-50/50' : 'hover:bg-gray-50',
+                                                isCourseLocked(course.id, semCode) ? 'opacity-50 grayscale cursor-not-allowed bg-gray-50/50' : 'hover:bg-gray-50',
                                                 form.courses.includes(course.id) ? (semCode === '1' ? 'bg-emerald-50/40 hover:bg-emerald-50/60' : 'bg-blue-50/40 hover:bg-blue-50/60') : ''
                                             ]"
                                             @click="toggleCourse(course.id, semCode)"
@@ -659,7 +774,10 @@ const getSemesterCourses = (semesterCode: string) => {
                 <div class="fixed bottom-0 left-0 md:left-[var(--sidebar-width)] right-0 bg-white/90 backdrop-blur-md border-t border-gray-200 shadow-lg z-50 p-4 md:px-8 transition-[left] duration-200 ease-linear">
                      <div class="max-w-7xl mx-auto flex items-center justify-between">
                         <div class="text-sm text-gray-500 hidden sm:block">
-                            Current selection: <span class="font-bold text-gray-900">{{ selectedCourses.length }} courses</span> with <span class="font-bold text-gray-900">{{ totalUnits }} units</span>.
+                            Current selection: <span class="font-bold text-gray-900">{{ selectedCourses.length }} courses</span> with <span class="font-bold text-gray-900">{{ totalUnits }}<span v-if="isSummerActive"> / {{ maxUnits }}</span> units</span>.
+                            <span v-if="isSummerActive" class="ml-3 font-bold text-purple-700">
+                                {{ summerPaidAmount > 0 ? 'Balance Due' : 'Total Cost' }}: ₦{{ (summerPaidAmount > 0 ? summerBalanceDue : totalSummerFee).toLocaleString('en-NG', { minimumFractionDigits: 2 }) }}
+                            </span>
                         </div>
                         <div class="flex items-center gap-4 w-full sm:w-auto justify-end">
                             <Link :href="route('student.courses.index')" class="text-sm font-medium text-gray-500 hover:text-gray-900 hidden sm:block">Cancel</Link>

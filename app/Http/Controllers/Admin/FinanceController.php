@@ -231,7 +231,7 @@ class FinanceController extends Controller
             'department_id' => 'nullable|exists:departments,id',
             'program_id' => 'nullable|exists:programmes,id',
             'level' => 'nullable|string', // 100, 200, 700, 800, 900, etc.
-            'entry_mode' => 'nullable|string|in:UTME,Direct Entry,Transfer,Postgraduate,PGD,MBA,MIM,MSc,PhD',
+            'entry_mode' => 'nullable|string|in:Undergraduate,UTME,Direct Entry,Transfer,Postgraduate,PGD,MBA,MIM,MSc,PhD',
             'is_compulsory' => 'boolean',
             'is_per_course' => 'nullable|boolean',
             'is_milestone_fee' => 'nullable|boolean',
@@ -253,9 +253,10 @@ class FinanceController extends Controller
     public function updateFeeConfiguration(Request $request, FeeConfiguration $config)
     {
         $validated = $request->validate([
+            'semester_id' => 'nullable|exists:semesters,id',
             'amount' => 'required|numeric|min:0',
             'level' => 'nullable|string',
-            'entry_mode' => 'nullable|string|in:UTME,Direct Entry,Transfer,Postgraduate,PGD,MBA,MIM,MSc,PhD',
+            'entry_mode' => 'nullable|string|in:Undergraduate,UTME,Direct Entry,Transfer,Postgraduate,PGD,MBA,MIM,MSc,PhD',
             'is_compulsory' => 'boolean',
             'is_per_course' => 'nullable|boolean',
             'is_milestone_fee' => 'nullable|boolean',
@@ -289,6 +290,7 @@ class FinanceController extends Controller
     {
         return Inertia::render('Admin/Finance/SessionFees', [
             'session' => $session->load([
+                'semesters',
                 'feeConfigurations.feeType',
                 'feeConfigurations.faculty',
                 'feeConfigurations.department.faculty',

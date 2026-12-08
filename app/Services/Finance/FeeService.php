@@ -742,7 +742,7 @@ class FeeService
     }
 
     /**
-     * Generate per-course invoice for a student for a specific semester (e.g. Summer Semester).
+     * Generate Summer Semester invoice (configurable base summer fee + optional per-course fee).
      */
     public function generatePerCourseInvoice(Student $student, Session $session, \App\Models\Semester $semester, $courses)
     {
@@ -750,7 +750,9 @@ class FeeService
             return null;
         }
 
-        // Find per-course fee configuration for this session and semester (or session fallback)
+        $baseSummerFee = $session->resolveSummerFeeAmount();
+
+        // Find optional per-course fee configuration for this session and semester (or session fallback)
         $feeConfig = FeeConfiguration::where('session_id', $session->id)
             ->where('is_per_course', true)
             ->where(function ($q) use ($semester) {
@@ -761,16 +763,22 @@ class FeeService
             ->orderByRaw('semester_id IS NOT NULL DESC')
             ->first();
 
-        $ratePerCourse = $feeConfig ? $feeConfig->amount : 15000;
-        $totalAmount = $ratePerCourse * $courses->count();
+        $ratePerCourse = $feeConfig
+            ? (float) $feeConfig->amount
+            : (float) SystemSetting::get('summer_per_course_fee', 0);
+        $totalAmount = $baseSummerFee + ($ratePerCourse * $courses->count());
 
-        // Check if invoice already exists for this semester
+        if ($totalAmount <= 0) {
+            return null;
+        }
+
+        // Check if invoice already exists for this session's summer semester
         $invoice = Invoice::where('user_id', $student->user_id)
             ->where('session_id', $session->id)
             ->where('type', 'summer_fee')
             ->first();
 
-        return DB::transaction(function () use ($student, $session, $semester, $courses, $ratePerCourse, $totalAmount, $feeConfig, $invoice) {
+        return DB::transaction(function () use ($student, $session, $semester, $courses, $baseSummerFee, $ratePerCourse, $totalAmount, $feeConfig, $invoice) {
             $studentSession = StudentSession::firstOrCreate(
                 ['student_id' => $student->id, 'session_id' => $session->id],
                 ['level' => $student->current_level, 'status' => 'active']
@@ -786,23 +794,46 @@ class FeeService
                     'invoice_number' => 'INV-SUM-' . strtoupper(Str::random(8)),
                     'amount' => $totalAmount,
                     'status' => 'pending',
-                    'due_date' => now()->addDays(7),
+                    'due_date' => null,
                 ]);
+                $shouldSyncItems = true;
             } else {
-                if ($invoice->status === 'pending') {
+                $paidAmount = (float) ($invoice->paid_amount ?? 0);
+                if ($invoice->status === 'pending' && $paidAmount <= 0) {
                     $invoice->update(['amount' => $totalAmount]);
                     $invoice->items()->delete();
+                    $shouldSyncItems = true;
+                } elseif ($totalAmount > $paidAmount + 0.01) {
+                    $invoice->update([
+                        'amount' => $totalAmount,
+                        'status' => $paidAmount > 0 ? 'partial' : 'pending',
+                    ]);
+                    $invoice->items()->delete();
+                    $shouldSyncItems = true;
+                } else {
+                    $shouldSyncItems = false;
                 }
             }
 
-            if ($invoice->status === 'pending') {
-                foreach ($courses as $course) {
+            if ($shouldSyncItems) {
+                if ($baseSummerFee > 0) {
                     InvoiceItem::create([
                         'invoice_id' => $invoice->id,
-                        'fee_type_id' => $feeConfig?->fee_type_id,
-                        'description' => "{$course->code} - {$course->title} ({$semester->name})",
-                        'amount' => $ratePerCourse,
+                        'fee_type_id' => null,
+                        'description' => "Summer Semester Base Fee ({$semester->name})",
+                        'amount' => $baseSummerFee,
                     ]);
+                }
+
+                if ($ratePerCourse > 0) {
+                    foreach ($courses as $course) {
+                        InvoiceItem::create([
+                            'invoice_id' => $invoice->id,
+                            'fee_type_id' => $feeConfig?->fee_type_id,
+                            'description' => "{$course->code} - {$course->title} ({$semester->name})",
+                            'amount' => $ratePerCourse,
+                        ]);
+                    }
                 }
             }
 
@@ -955,6 +986,11 @@ class FeeService
                     return true;
                 }
 
+                // Universal 'Undergraduate' rule matches any UG student
+                if (in_array(strtoupper($c->entry_mode), ['UNDERGRADUATE', 'UG']) && ! $isPg && ! in_array($progTier, ['PGD', 'MSC', 'MBA', 'MIM', 'MPHIL', 'PHD', 'MASTERS'])) {
+                    return true;
+                }
+
                 return false;
             }
 
@@ -1098,6 +1134,9 @@ class FeeService
         if ($isPg) {
             $modes[] = 'Postgraduate';
             $modes[] = 'PG';
+        } else {
+            $modes[] = 'Undergraduate';
+            $modes[] = 'UG';
         }
 
         return array_values(array_unique($modes));
