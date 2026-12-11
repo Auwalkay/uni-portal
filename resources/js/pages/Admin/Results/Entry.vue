@@ -23,11 +23,31 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import AdminLayout from '@/layouts/AdminLayout.vue';
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
     course: any;
     session: any;
     registrations: any[];
-}>();
+    maxCa?: number;
+    maxExam?: number;
+    canEditExamScores?: boolean;
+    canEditCaScores?: boolean;
+    caUploadClosedReason?: string | null;
+    gradingScale?: Array<{ grade: string; min: number; max: number; point: number }>;
+}>(), {
+    maxCa: 30,
+    maxExam: 70,
+    canEditExamScores: false,
+    canEditCaScores: true,
+    caUploadClosedReason: null,
+    gradingScale: () => [
+        { grade: 'A', min: 70, max: 100, point: 5.0 },
+        { grade: 'B', min: 60, max: 69, point: 4.0 },
+        { grade: 'C', min: 50, max: 59, point: 3.0 },
+        { grade: 'D', min: 45, max: 49, point: 2.0 },
+        { grade: 'E', min: 40, max: 44, point: 1.0 },
+        { grade: 'F', min: 0, max: 39, point: 0.0 },
+    ],
+});
 
 const form = useForm({
     scores: props.registrations.map(reg => ({
@@ -66,18 +86,17 @@ const submitUpload = () => {
 };
 
 const submit = () => {
-    // Client-side validation: CA max 40, Exam max 80, Total max 100
     for (let i = 0; i < form.scores.length; i++) {
         const score = form.scores[i];
         if (score.is_absent) continue;
         const ca = Number(score.ca_score) || 0;
         const exam = Number(score.exam_score) || 0;
-        if (ca < 0 || ca > 40) {
-            Swal.fire('Validation Error', `CA score for student "${getStudentName(score.id)}" must be between 0 and 40.`, 'error');
+        if (ca < 0 || ca > props.maxCa) {
+            Swal.fire('Validation Error', `CA score for student "${getStudentName(score.id)}" must be between 0 and ${props.maxCa}.`, 'error');
             return;
         }
-        if (exam < 0 || exam > 80) {
-            Swal.fire('Validation Error', `Exam score for student "${getStudentName(score.id)}" must be between 0 and 80.`, 'error');
+        if (props.canEditExamScores && (exam < 0 || exam > props.maxExam)) {
+            Swal.fire('Validation Error', `Exam score for student "${getStudentName(score.id)}" must be between 0 and ${props.maxExam}.`, 'error');
             return;
         }
         if (ca + exam > 100) {
@@ -119,13 +138,26 @@ const calculateTotal = (index: number) => {
     return (Number(s.ca_score) || 0) + (Number(s.exam_score) || 0);
 };
 
+const gradeColor = (grade: string) => {
+    switch (grade.toUpperCase()) {
+        case 'A': return 'bg-green-50 text-green-700 border-green-200';
+        case 'B': return 'bg-blue-50 text-blue-700 border-blue-200';
+        case 'C': return 'bg-yellow-50 text-yellow-700 border-yellow-200';
+        case 'D': return 'bg-orange-50 text-orange-700 border-orange-200';
+        case 'E': return 'bg-amber-50 text-amber-700 border-amber-200';
+        default: return 'bg-red-50 text-red-700 border-red-200';
+    }
+};
+
 const getGrade = (total: number, isAbsent = false) => {
     if (isAbsent) return { grade: 'ABS', color: 'bg-rose-50 text-rose-700 border-rose-200' };
-    if (total >= 70) return { grade: 'A', color: 'bg-green-50 text-green-700 border-green-200' };
-    if (total >= 60) return { grade: 'B', color: 'bg-blue-50 text-blue-700 border-blue-200' };
-    if (total >= 50) return { grade: 'C', color: 'bg-yellow-50 text-yellow-700 border-yellow-200' };
-    if (total >= 45) return { grade: 'D', color: 'bg-orange-50 text-orange-700 border-orange-200' };
-    return { grade: 'F', color: 'bg-red-50 text-red-700 border-red-200' };
+    const rounded = Math.round(total);
+    const rules = [...(props.gradingScale || [])].sort((a, b) => Number(b.min) - Number(a.min));
+    const matched = rules.find(r => rounded >= Number(r.min) && rounded <= Number(r.max))
+        ?? rules.find(r => rounded >= Number(r.min))
+        ?? rules[rules.length - 1];
+    const grade = matched?.grade || 'F';
+    return { grade, color: gradeColor(grade) };
 };
 
 const stats = computed(() => {
@@ -220,10 +252,14 @@ const downloadTemplate = () => {
                     <Button variant="outline" @click="isUploadOpen = true">
                         <Upload class="mr-2 h-4 w-4" /> Import Excel
                     </Button>
-                    <Button @click="submit" :disabled="form.processing" class="shadow-sm">
+                    <Button @click="submit" :disabled="form.processing || (!canEditCaScores && !canEditExamScores)" class="shadow-sm">
                         <Save class="mr-2 h-4 w-4" /> Save Changes
                     </Button>
                 </div>
+            </div>
+
+            <div v-if="!canEditCaScores" class="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
+                <strong>CA Upload Closed:</strong> {{ caUploadClosedReason || 'CA / Test score upload is currently closed.' }}
             </div>
 
             <!-- Stats Cards -->
@@ -285,8 +321,11 @@ const downloadTemplate = () => {
                                     <TableHead class="h-12 w-[150px]">Matric No</TableHead>
                                     <TableHead class="h-12">Student Name</TableHead>
                                     <TableHead class="h-12 w-[80px]">Absent</TableHead>
-                                    <TableHead class="h-12 w-[140px]">CA (40)</TableHead>
-                                    <TableHead class="h-12 w-[140px]">Exam (80)</TableHead>
+                                    <TableHead class="h-12 w-[140px]">CA ({{ maxCa }})</TableHead>
+                                    <TableHead class="h-12 w-[155px]">
+                                        Exam ({{ maxExam }})
+                                        <span v-if="!canEditExamScores" class="block text-[10px] font-normal text-amber-600">Exams Office Only</span>
+                                    </TableHead>
                                     <TableHead class="h-12 w-[120px]">Total (100)</TableHead>
                                     <TableHead class="h-12 w-[100px]">Grade</TableHead>
                                 </TableRow>
@@ -298,7 +337,8 @@ const downloadTemplate = () => {
                                     <TableCell class="font-medium">{{ getStudentName(score.id) }}</TableCell>
                                     <TableCell>
                                         <Checkbox 
-                                            v-model:checked="score.is_absent" 
+                                            v-model:checked="score.is_absent"
+                                            :disabled="!canEditExamScores"
                                             @update:checked="(val) => { if (val) { score.ca_score = null; score.exam_score = null; } }" 
                                         />
                                     </TableCell>
@@ -306,11 +346,11 @@ const downloadTemplate = () => {
                                         <Input
                                             type="number"
                                             v-model="score.ca_score"
-                                            min="0" max="40" step="0.5"
+                                            min="0" :max="maxCa" step="0.5"
                                             class="w-28 font-medium transition-opacity"
                                             placeholder="0"
-                                            :disabled="score.is_absent"
-                                            :class="{'opacity-40 pointer-events-none': score.is_absent, 'border-rose-500 text-rose-600 focus-visible:ring-rose-500': !score.is_absent && (Number(score.ca_score) > 40 || Number(score.ca_score) < 0 || (Number(score.ca_score) || 0) + (Number(score.exam_score) || 0) > 100 || form.errors[`scores.${index}.ca_score`])}"
+                                            :disabled="score.is_absent || !canEditCaScores"
+                                            :class="{'opacity-50 bg-muted cursor-not-allowed': score.is_absent || !canEditCaScores, 'border-rose-500 text-rose-600 focus-visible:ring-rose-500': canEditCaScores && !score.is_absent && (Number(score.ca_score) > maxCa || Number(score.ca_score) < 0 || (Number(score.ca_score) || 0) + (Number(score.exam_score) || 0) > 100 || form.errors[`scores.${index}.ca_score`])}"
                                         />
                                         <p v-if="form.errors[`scores.${index}.ca_score`]" class="text-xs text-rose-600 mt-1 max-w-[120px] leading-tight">
                                             {{ form.errors[`scores.${index}.ca_score`] }}
@@ -320,18 +360,18 @@ const downloadTemplate = () => {
                                         <Input
                                             type="number"
                                             v-model="score.exam_score"
-                                            min="0" max="80" step="0.5"
+                                            min="0" :max="maxExam" step="0.5"
                                             class="w-28 font-medium transition-opacity"
                                             placeholder="0"
-                                            :disabled="score.is_absent"
-                                            :class="{'opacity-40 pointer-events-none': score.is_absent, 'border-rose-500 text-rose-600 focus-visible:ring-rose-500': !score.is_absent && (Number(score.exam_score) > 80 || Number(score.exam_score) < 0 || (Number(score.ca_score) || 0) + (Number(score.exam_score) || 0) > 100 || form.errors[`scores.${index}.exam_score`])}"
+                                            :disabled="score.is_absent || !canEditExamScores"
+                                            :class="{'opacity-50 bg-muted cursor-not-allowed': score.is_absent || !canEditExamScores, 'border-rose-500 text-rose-600 focus-visible:ring-rose-500': canEditExamScores && !score.is_absent && (Number(score.exam_score) > maxExam || Number(score.exam_score) < 0 || (Number(score.ca_score) || 0) + (Number(score.exam_score) || 0) > 100 || form.errors[`scores.${index}.exam_score`])}"
                                         />
                                         <p v-if="form.errors[`scores.${index}.exam_score`]" class="text-xs text-rose-600 mt-1 max-w-[120px] leading-tight">
                                             {{ form.errors[`scores.${index}.exam_score`] }}
                                         </p>
                                     </TableCell>
                                     <TableCell>
-                                        <span class="text-lg font-bold" :class="{'text-muted-foreground opacity-50': score.is_absent, 'text-rose-600': !score.is_absent && (Number(score.ca_score) > 40 || Number(score.exam_score) > 80 || calculateTotal(index) > 100)}">
+                                        <span class="text-lg font-bold" :class="{'text-muted-foreground opacity-50': score.is_absent, 'text-rose-600': !score.is_absent && (Number(score.ca_score) > maxCa || Number(score.exam_score) > maxExam || calculateTotal(index) > 100)}">
                                             {{ score.is_absent ? 'ABS' : calculateTotal(index) }}
                                         </span>
                                     </TableCell>

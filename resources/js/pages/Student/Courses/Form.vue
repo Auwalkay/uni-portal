@@ -23,6 +23,9 @@ const props = defineProps<{
     locks: { [key: string]: boolean };
     isPartialPayment?: boolean;
     courses: any[];
+    carryoverCourses?: any[];
+    carryoverCourseIds?: string[];
+    passedCourseIds?: string[];
     registeredCourseIds: number[];
     lockedRegularCourseIds?: Array<number | string>;
     isSummerActive?: boolean;
@@ -50,6 +53,8 @@ const props = defineProps<{
 }>();
 
 const lockedRegularCourseIdsSet = computed(() => new Set((props.lockedRegularCourseIds || []).map(id => String(id))));
+const passedCourseIdsSet = computed(() => new Set((props.passedCourseIds || []).map(id => String(id))));
+const carryoverCourseIdsSet = computed(() => new Set((props.carryoverCourseIds || []).map(id => String(id))));
 
 const summerSelectedCourses = computed(() => {
     if (!props.isSummerActive) return [];
@@ -88,6 +93,9 @@ const summerBalanceDue = computed(() => {
 });
 
 const isCourseLocked = (courseId: number | string, semesterCode: string) => {
+    if (passedCourseIdsSet.value.has(String(courseId)) && !props.registeredCourseIds.includes(courseId as any)) {
+        return true;
+    }
     if (props.isSummerActive) {
         return Boolean(props.locks['3']) || lockedRegularCourseIdsSet.value.has(String(courseId));
     }
@@ -283,7 +291,8 @@ const toggleCourse = (courseId: number, semesterCode: string) => {
         form.courses = form.courses.filter(id => id !== courseId);
         selectedCoursesMap.value.delete(courseId);
     } else {
-        const course = props.courses.find(c => c.id === courseId);
+        const course = props.courses.find(c => c.id === courseId)
+            ?? (props.carryoverCourses || []).find(c => c.id === courseId);
         if (!course) return; 
 
         // Check Max Units Per Semester
@@ -417,6 +426,37 @@ const getSemesterCourses = (semesterCode: string) => {
                             <h4 class="font-bold text-red-900 text-sm uppercase tracking-wide">Registration Locked</h4>
                             <p class="text-red-700 text-sm mt-1">Course registration is currently closed. You may view courses but cannot make changes.</p>
                          </div>
+                    </div>
+                </div>
+
+                <!-- Outstanding Carryover Courses Banner -->
+                <div v-if="(carryoverCourses || []).length > 0" class="mb-6 bg-rose-50/90 border border-rose-200 rounded-2xl p-5 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <div>
+                            <h3 class="text-sm font-bold text-rose-900 uppercase tracking-wider">Outstanding Carryover Courses</h3>
+                            <p class="text-xs text-rose-700">Failed courses from previous semesters/sessions. Click any course below to include it in your registration.</p>
+                        </div>
+                        <Badge class="bg-rose-600 text-white hover:bg-rose-600">{{ carryoverCourses?.length }} Carryover(s)</Badge>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button
+                            v-for="co in carryoverCourses"
+                            :key="co.id"
+                            type="button"
+                            :disabled="isCourseLocked(co.id, String(co.semester))"
+                            @click="toggleCourse(co.id, String(co.semester))"
+                            class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border text-xs font-medium transition-all"
+                            :class="[
+                                form.courses.includes(co.id)
+                                    ? 'bg-rose-600 text-white border-rose-600 shadow-sm'
+                                    : 'bg-white text-rose-900 border-rose-200 hover:bg-rose-100',
+                                isCourseLocked(co.id, String(co.semester)) ? 'opacity-50 cursor-not-allowed' : ''
+                            ]"
+                        >
+                            <span class="font-mono font-bold">{{ co.code }}</span>
+                            <span>{{ co.title }}</span>
+                            <span class="opacity-80">({{ co.units }}u)</span>
+                        </button>
                     </div>
                 </div>
 

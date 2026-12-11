@@ -4,8 +4,11 @@ namespace App\Services;
 
 use App\Models\Course;
 use App\Models\CourseRegistration;
+use App\Models\GradingScale;
 use App\Models\Programme;
 use App\Models\Student;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
 
 class GradingService
 {
@@ -31,10 +34,71 @@ class GradingService
     }
 
     /**
-     * Calculate Grade and Point using standard Undergraduate scale (40% pass mark).
+     * Resolve the active default GradingScale for a stream ('UG' or 'PG'), cached for bulk performance.
+     */
+    public function resolveScaleForStream(string $stream = 'UG'): ?GradingScale
+    {
+        try {
+            $scales = Cache::remember('grading_scales_active', 3600, function () {
+                if (! Schema::hasTable('grading_scales')) {
+                    return collect();
+                }
+
+                return GradingScale::where('is_active', true)->get();
+            });
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $upper = strtoupper($stream);
+
+        return $scales->first(fn ($s) => strtoupper($s->stream) === $upper && $s->is_default)
+            ?? $scales->first(fn ($s) => strtoupper($s->stream) === 'ALL' && $s->is_default)
+            ?? $scales->first(fn ($s) => strtoupper($s->stream) === $upper);
+    }
+
+    /**
+     * Get the active grading rules array for a given context (for controller/frontend use).
+     *
+     * @return array<int, array{grade: string, min: float|int, max: float|int, point: float}>
+     */
+    public function getScaleRules($context = null): array
+    {
+        $stream = $this->isPostgraduateContext($context) ? 'PG' : 'UG';
+        $scale = $this->resolveScaleForStream($stream);
+
+        if ($scale && ! empty($scale->rules)) {
+            return $scale->rules;
+        }
+
+        if ($stream === 'PG') {
+            return [
+                ['grade' => 'A', 'min' => 70, 'max' => 100, 'point' => 5.0],
+                ['grade' => 'B', 'min' => 60, 'max' => 69, 'point' => 4.0],
+                ['grade' => 'C', 'min' => 50, 'max' => 59, 'point' => 3.0],
+                ['grade' => 'F', 'min' => 0, 'max' => 49, 'point' => 0.0],
+            ];
+        }
+
+        return [
+            ['grade' => 'A', 'min' => 70, 'max' => 100, 'point' => 5.0],
+            ['grade' => 'B', 'min' => 60, 'max' => 69, 'point' => 4.0],
+            ['grade' => 'C', 'min' => 50, 'max' => 59, 'point' => 3.0],
+            ['grade' => 'D', 'min' => 45, 'max' => 49, 'point' => 2.0],
+            ['grade' => 'E', 'min' => 40, 'max' => 44, 'point' => 1.0],
+            ['grade' => 'F', 'min' => 0, 'max' => 39, 'point' => 0.0],
+        ];
+    }
+
+    /**
+     * Calculate Grade and Point using standard/configured Undergraduate scale.
      */
     public function calculateForUndergraduate($totalScore): array
     {
+        if ($scale = $this->resolveScaleForStream('UG')) {
+            return $scale->evaluate($totalScore);
+        }
+
         $score = round($totalScore);
 
         if ($score >= 70) {
@@ -53,10 +117,14 @@ class GradingService
     }
 
     /**
-     * Calculate Grade and Point using NUC Postgraduate scale (50% pass mark).
+     * Calculate Grade and Point using NUC/configured Postgraduate scale.
      */
     public function calculateForPostgraduate($totalScore): array
     {
+        if ($scale = $this->resolveScaleForStream('PG')) {
+            return $scale->evaluate($totalScore);
+        }
+
         $score = round($totalScore);
 
         if ($score >= 70) {
@@ -114,10 +182,20 @@ class GradingService
     }
 
     /**
-     * Get the minimum passing score for a course/student context (50 for PG, 40 for UG).
+     * Get the minimum passing score for a course/student context (derived from active scale, fallback 50 PG / 40 UG).
      */
     public function getPassMark($context = null): int
     {
+        $rules = collect($this->getScaleRules($context));
+        $lowestPassing = $rules
+            ->filter(fn ($r) => (float) ($r['point'] ?? 0) > 0 && strtoupper((string) ($r['grade'] ?? '')) !== 'F')
+            ->sortBy('min')
+            ->first();
+
+        if ($lowestPassing && isset($lowestPassing['min'])) {
+            return (int) $lowestPassing['min'];
+        }
+
         return $this->isPostgraduateContext($context) ? 50 : 40;
     }
 

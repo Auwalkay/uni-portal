@@ -219,6 +219,8 @@ class CourseRegistrationController extends Controller
             ->with('feeType')
             ->first();
 
+        $outcome = app(\App\Services\Academic\CarryoverService::class)->getStudentOutcomeSummary($student);
+
         return Inertia::render('Student/Courses/Form', [
             'student' => $student,
             'session' => $currentSession,
@@ -229,6 +231,9 @@ class CourseRegistrationController extends Controller
             'departments' => $departments,
             'programmes' => $programmes,
             'courses' => $availableCourses,
+            'carryoverCourses' => $outcome['carryoverCourses'],
+            'carryoverCourseIds' => $outcome['carryoverCourseIds'],
+            'passedCourseIds' => $outcome['passedCourseIds'],
             'registeredCourses' => $registeredCourses,
             'registeredCourseIds' => $registeredCourseIds,
             'lockedRegularCourseIds' => $lockedRegularCourseIds,
@@ -317,6 +322,18 @@ class CourseRegistrationController extends Controller
             ->with('course')
             ->get();
 
+        $outcome = app(\App\Services\Academic\CarryoverService::class)->getStudentOutcomeSummary($student);
+        $passedCourseIds = $outcome['passedCourseIds'];
+        $carryoverCourseIds = $outcome['carryoverCourseIds'];
+
+        $alreadyRegisteredIds = $existingRegistrations->pluck('course_id')->map(fn ($id) => (string) $id)->all();
+        foreach ($selectedCourses as $selectedCourse) {
+            $cid = (string) $selectedCourse->id;
+            if (in_array($cid, $passedCourseIds, true) && ! in_array($cid, $alreadyRegisteredIds, true)) {
+                return back()->with('error', "You have already passed {$selectedCourse->code} and cannot re-register it.");
+            }
+        }
+
         // Enforce Locks on Semester-specific changes
         $locks = $this->getSemesterRegistrationLocks($semesters, $paymentInfo['isPartial']);
 
@@ -367,7 +384,8 @@ class CourseRegistrationController extends Controller
                 collect(),
                 $thirdSemester,
                 $summerCourses,
-                ['1' => true, '2' => true, '3' => false]
+                ['1' => true, '2' => true, '3' => false],
+                $carryoverCourseIds
             );
 
             if ($summerCourses->isEmpty()) {
@@ -447,7 +465,7 @@ class CourseRegistrationController extends Controller
             return back()->with('error', 'Third Trimester registration is closed and cannot be modified.');
         }
 
-        $this->syncCourseRegistrations($student, $currentSession, $firstSemester, $secondSemester, $firstSemCourses, $secondSemCourses, $thirdSemester, $thirdSemCourses, $locks);
+        $this->syncCourseRegistrations($student, $currentSession, $firstSemester, $secondSemester, $firstSemCourses, $secondSemCourses, $thirdSemester, $thirdSemCourses, $locks, $carryoverCourseIds);
 
         if ($currentSemester) {
             $perCourseFeeConfig = FeeConfiguration::where('session_id', $currentSession->id)
@@ -714,9 +732,9 @@ class CourseRegistrationController extends Controller
         return $courses;
     }
 
-    private function syncCourseRegistrations(Student $student, Session $session, ?Semester $firstSemester, ?Semester $secondSemester, $firstSemCourses, $secondSemCourses, ?Semester $thirdSemester = null, $thirdSemCourses = null, array $locks = ['1' => false, '2' => false, '3' => false]): void
+    private function syncCourseRegistrations(Student $student, Session $session, ?Semester $firstSemester, ?Semester $secondSemester, $firstSemCourses, $secondSemCourses, ?Semester $thirdSemester = null, $thirdSemCourses = null, array $locks = ['1' => false, '2' => false, '3' => false], array $carryoverCourseIds = []): void
     {
-        DB::transaction(function () use ($student, $session, $firstSemester, $secondSemester, $firstSemCourses, $secondSemCourses, $thirdSemester, $thirdSemCourses, $locks) {
+        DB::transaction(function () use ($student, $session, $firstSemester, $secondSemester, $firstSemCourses, $secondSemCourses, $thirdSemester, $thirdSemCourses, $locks, $carryoverCourseIds) {
             $studentSession = StudentSession::firstOrCreate(
                 [
                     'student_id' => $student->id,
@@ -758,6 +776,7 @@ class CourseRegistrationController extends Controller
                         'student_session_id' => $studentSession->id,
                         'registered_by' => $registeredById,
                         'registration_source' => 'student',
+                        'is_carryover' => in_array((string) $course->id, $carryoverCourseIds, true),
                     ]);
                 }
             }
@@ -772,6 +791,7 @@ class CourseRegistrationController extends Controller
                         'student_session_id' => $studentSession->id,
                         'registered_by' => $registeredById,
                         'registration_source' => 'student',
+                        'is_carryover' => in_array((string) $course->id, $carryoverCourseIds, true),
                     ]);
                 }
             }
@@ -786,6 +806,7 @@ class CourseRegistrationController extends Controller
                         'student_session_id' => $studentSession->id,
                         'registered_by' => $registeredById,
                         'registration_source' => 'student',
+                        'is_carryover' => in_array((string) $course->id, $carryoverCourseIds, true),
                     ]);
                 }
             }
