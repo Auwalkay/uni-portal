@@ -202,6 +202,11 @@ class ResultController extends Controller
             ];
         });
 
-        return Inertia::render('Student/Results/Index', $data);
+        $outcome = app(\App\Services\Academic\CarryoverService::class)->getStudentOutcomeSummary($student);
+
+        return Inertia::render('Student/Results/Index', [
+            ...$data,
+            'outstandingCarryovers' => $outcome['carryoverCourses'],
+        ]);
     }
 }

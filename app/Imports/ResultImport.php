@@ -16,12 +16,24 @@ class ResultImport implements ToCollection, WithChunkReading, WithHeadingRow
     protected $course;
     protected $session;
     protected $gradingService;
+    protected float $maxCa;
+    protected float $maxExam;
+    protected bool $canEditExamScores;
 
-    public function __construct(Course $course, Session $session, GradingService $gradingService)
-    {
+    public function __construct(
+        Course $course,
+        Session $session,
+        GradingService $gradingService,
+        ?float $maxCa = null,
+        ?float $maxExam = null,
+        bool $canEditExamScores = true
+    ) {
         $this->course = $course;
         $this->session = $session;
         $this->gradingService = $gradingService;
+        $this->maxCa = $maxCa ?? ($course->isResearchOrProject() ? 100.0 : (float) \App\Models\SystemSetting::get('result_max_ca_score', 30));
+        $this->maxExam = $maxExam ?? ($course->isResearchOrProject() ? 100.0 : (float) \App\Models\SystemSetting::get('result_max_exam_score', 70));
+        $this->canEditExamScores = $canEditExamScores;
     }
 
     /**
@@ -29,8 +41,8 @@ class ResultImport implements ToCollection, WithChunkReading, WithHeadingRow
      */
     public function collection(Collection $rows)
     {
-        $maxCa = $this->course->isResearchOrProject() ? 100 : 40;
-        $maxExam = $this->course->isResearchOrProject() ? 100 : 80;
+        $maxCa = $this->maxCa;
+        $maxExam = $this->maxExam;
 
         foreach ($rows as $index => $row) {
             if (!isset($row['matric_number']))
@@ -45,12 +57,8 @@ class ResultImport implements ToCollection, WithChunkReading, WithHeadingRow
                 throw new \Exception("Row {$rowNum}: The CA score for student with matric number '{$matric}' must be between 0 and {$maxCa} (currently {$row['ca']}).");
             }
 
-            if ($exam < 0 || $exam > $maxExam) {
+            if ($this->canEditExamScores && ($exam < 0 || $exam > $maxExam)) {
                 throw new \Exception("Row {$rowNum}: The Exam score for student with matric number '{$matric}' must be between 0 and {$maxExam} (currently {$row['exam']}).");
-            }
-
-            if ($ca + $exam > 100) {
-                throw new \Exception("Row {$rowNum}: The total score (CA + Exam) for student with matric number '{$matric}' must not exceed 100 (currently " . ($ca + $exam) . ").");
             }
 
             // Find Student Registration
@@ -64,12 +72,22 @@ class ResultImport implements ToCollection, WithChunkReading, WithHeadingRow
                 ->first();
 
             if ($registration) {
-                $total = $ca + $exam;
+                $effectiveExam = $this->canEditExamScores ? $exam : floatval($registration->exam_score ?? 0);
+
+                if ($ca + $effectiveExam > 100) {
+                    throw new \Exception("Row {$rowNum}: The total score (CA + Exam) for student with matric number '{$matric}' must not exceed 100 (currently " . ($ca + $effectiveExam) . ").");
+                }
+
+                if (! $this->canEditExamScores && $registration->is_absent) {
+                    continue;
+                }
+
+                $total = $ca + $effectiveExam;
                 $grading = $this->gradingService->calculate($total, $registration);
 
                 $registration->update([
                     'ca_score' => $ca,
-                    'exam_score' => $exam,
+                    'exam_score' => $effectiveExam,
                     'score' => $total,
                     'grade' => $grading['grade'],
                     'grade_point' => $grading['point'],

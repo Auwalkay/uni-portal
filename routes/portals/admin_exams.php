@@ -1,10 +1,18 @@
 <?php
 
 use App\Http\Controllers\Admin\ExamScheduleController;
+use App\Http\Controllers\Admin\ExamSettingsController;
 use Illuminate\Support\Facades\Route;
 
 // Exam Management (Granular Permissions)
-Route::middleware(['permission:manage_exams|view_exams|create_exams|edit_exams|delete_exams|publish_exams|assign_invigilators|scan_exam_cards|mark_exam_attendance|log_exam_incidents|access_admin_dashboard'])->group(function () {
+Route::middleware(['permission:manage_exams|manage_exam_settings|view_exams|create_exams|edit_exams|delete_exams|publish_exams|assign_invigilators|scan_exam_cards|mark_exam_attendance|log_exam_incidents|access_admin_dashboard'])->group(function () {
+    Route::middleware(['permission:manage_exam_settings|manage_exams'])->group(function () {
+        Route::get('exams/settings', [ExamSettingsController::class, 'index'])->name('exams.settings.index');
+        Route::post('exams/settings', [ExamSettingsController::class, 'update'])->name('exams.settings.update');
+        Route::post('exams/settings/scales', [ExamSettingsController::class, 'storeScale'])->name('exams.settings.scales.store');
+        Route::put('exams/settings/scales/{scale}', [ExamSettingsController::class, 'updateScale'])->name('exams.settings.scales.update');
+        Route::delete('exams/settings/scales/{scale}', [ExamSettingsController::class, 'destroyScale'])->name('exams.settings.scales.destroy');
+    });
     Route::post('exams/toggle-publish', [ExamScheduleController::class, 'togglePublish'])->name('exams.toggle_publish')->middleware('permission:manage_exams|publish_exams');
     Route::get('exams', [ExamScheduleController::class, 'index'])->name('exams.index')->middleware('permission:manage_exams|view_exams');
     Route::get('exams/exercises/{exam}', [ExamScheduleController::class, 'showExam'])->name('exams.exercises.show')->middleware('permission:manage_exams|view_exams');

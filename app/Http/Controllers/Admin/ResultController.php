@@ -264,11 +264,76 @@ class ResultController extends Controller
             ->orderBy('student_id') // Roughly by registration or matric
             ->get();
 
+        $maxScores = $this->resolveMaxScores($course);
+        $canEditExamScores = $this->canEnterExamScores(auth()->user());
+        $caAccess = $this->resolveCaUploadAccess(auth()->user());
+
         return Inertia::render('Admin/Results/Entry', [
             'course' => $course,
             'session' => $session,
             'registrations' => $registrations,
+            'maxCa' => $maxScores['ca'],
+            'maxExam' => $maxScores['exam'],
+            'canEditExamScores' => $canEditExamScores,
+            'canEditCaScores' => $caAccess['allowed'],
+            'caUploadClosedReason' => $caAccess['reason'],
+            'gradingScale' => $this->gradingService->getScaleRules($course),
         ]);
+    }
+
+    private function resolveCaUploadAccess($user): array
+    {
+        if (! $user) {
+            return ['allowed' => false, 'reason' => 'Unauthorized.'];
+        }
+
+        if ($user->hasRole(['super_admin', 'admin']) || $user->can('manage_results') || $user->can('enter_exam_scores')) {
+            return ['allowed' => true, 'reason' => null];
+        }
+
+        $enabled = filter_var(\App\Models\SystemSetting::get('ca_upload_enabled', true), FILTER_VALIDATE_BOOLEAN);
+        if (! $enabled) {
+            return ['allowed' => false, 'reason' => 'CA / Test score upload is currently closed by the Exams Office.'];
+        }
+
+        $startsAt = \App\Models\SystemSetting::get('ca_upload_starts_at');
+        $endsAt = \App\Models\SystemSetting::get('ca_upload_ends_at');
+        $now = now();
+
+        if (! empty($startsAt) && $now->lt(\Carbon\Carbon::parse($startsAt))) {
+            return ['allowed' => false, 'reason' => 'CA / Test score upload window has not opened yet.'];
+        }
+
+        if (! empty($endsAt) && $now->gt(\Carbon\Carbon::parse($endsAt))) {
+            return ['allowed' => false, 'reason' => 'CA / Test score upload deadline has passed.'];
+        }
+
+        return ['allowed' => true, 'reason' => null];
+    }
+
+    private function canEnterExamScores($user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->hasRole(['super_admin', 'admin']) || $user->can('manage_results') || $user->can('enter_exam_scores')) {
+            return true;
+        }
+
+        return filter_var(\App\Models\SystemSetting::get('lecturers_can_enter_exam_scores', false), FILTER_VALIDATE_BOOLEAN);
+    }
+
+    private function resolveMaxScores(Course $course): array
+    {
+        if ($course->isResearchOrProject()) {
+            return ['ca' => 100.0, 'exam' => 100.0];
+        }
+
+        return [
+            'ca' => (float) \App\Models\SystemSetting::get('result_max_ca_score', 30),
+            'exam' => (float) \App\Models\SystemSetting::get('result_max_exam_score', 70),
+        ];
     }
 
     public function update(Request $request, Course $course)
@@ -283,21 +348,31 @@ class ResultController extends Controller
                 abort(403, 'You are not allocated to this course.');
             }
         }
+        $canEditExamScores = $this->canEnterExamScores($user);
+        $caAccess = $this->resolveCaUploadAccess($user);
+        if (! $canEditExamScores && ! $caAccess['allowed']) {
+            return back()->with('error', $caAccess['reason'] ?? 'CA score upload is currently closed.');
+        }
+
+        $maxScores = $this->resolveMaxScores($course);
+        $maxCa = $maxScores['ca'];
+        $maxExam = $maxScores['exam'];
+
+        $regIds = collect($request->input('scores', []))->pluck('id')->filter()->values()->all();
+        $existingRegs = CourseRegistration::whereIn('id', $regIds)
+            ->with(['course.programme', 'student.program', 'student.user'])
+            ->get()
+            ->keyBy('id');
+
         $attributes = [];
         if ($request->has('scores') && is_array($request->scores)) {
             foreach ($request->scores as $index => $score) {
-                $reg = null;
-                if (!empty($score['id'])) {
-                    $reg = CourseRegistration::with('student.user')->find($score['id']);
-                }
+                $reg = ! empty($score['id']) ? $existingRegs->get($score['id']) : null;
                 $name = $reg && $reg->student && $reg->student->user ? $reg->student->user->name : "Student " . ($index + 1);
                 $attributes["scores.{$index}.ca_score"] = "CA score for {$name}";
                 $attributes["scores.{$index}.exam_score"] = "Exam score for {$name}";
             }
         }
-
-        $maxCa = $course->isResearchOrProject() ? 100 : 40;
-        $maxExam = $course->isResearchOrProject() ? 100 : 80;
 
         $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'scores' => 'required|array',
@@ -307,22 +382,22 @@ class ResultController extends Controller
             'scores.*.is_absent' => 'nullable|boolean',
         ], [], $attributes);
 
-        $validator->after(function ($validator) use ($request) {
+        $validator->after(function ($validator) use ($request, $canEditExamScores, $existingRegs) {
             if ($request->has('scores') && is_array($request->scores)) {
                 foreach ($request->scores as $index => $score) {
-                    if (!empty($score['is_absent'])) {
+                    $reg = ! empty($score['id']) ? $existingRegs->get($score['id']) : null;
+                    $isAbsent = $canEditExamScores ? ! empty($score['is_absent']) : (bool) ($reg?->is_absent ?? false);
+                    if ($isAbsent) {
                         continue;
                     }
                     $ca = floatval($score['ca_score'] ?? 0);
-                    $exam = floatval($score['exam_score'] ?? 0);
+                    $exam = $canEditExamScores
+                        ? floatval($score['exam_score'] ?? 0)
+                        : floatval($reg?->exam_score ?? 0);
                     if ($ca + $exam > 100) {
-                        $reg = null;
-                        if (!empty($score['id'])) {
-                            $reg = CourseRegistration::with('student.user')->find($score['id']);
-                        }
                         $name = $reg && $reg->student && $reg->student->user ? $reg->student->user->name : "Student " . ($index + 1);
                         $validator->errors()->add(
-                            "scores.{$index}.exam_score",
+                            $canEditExamScores ? "scores.{$index}.exam_score" : "scores.{$index}.ca_score",
                             "The total score (CA + Exam) for {$name} must not exceed 100 (currently " . ($ca + $exam) . ")."
                         );
                     }
@@ -335,9 +410,12 @@ class ResultController extends Controller
         $course->loadMissing('programme');
 
         foreach ($request->scores as $data) {
-            $reg = CourseRegistration::with(['course.programme', 'student.program'])->find($data['id']);
+            $reg = $existingRegs->get($data['id']);
+            if (! $reg) {
+                continue;
+            }
 
-            if (! empty($data['is_absent'])) {
+            if ($canEditExamScores && ! empty($data['is_absent'])) {
                 $reg->update([
                     'ca_score' => 0,
                     'exam_score' => 0,
@@ -346,15 +424,13 @@ class ResultController extends Controller
                     'grade_point' => 0.00,
                     'is_absent' => true,
                 ]);
+            } elseif (! $canEditExamScores && $reg->is_absent) {
+                // Lecturer cannot clear an exam absentee status set by Exams Office
+                continue;
             } else {
-                $ca = $data['ca_score'] ?? 0;
-                $exam = $data['exam_score'] ?? 0;
-                $total = $ca + $exam;
-
-                // Simple validation clamp
-                if ($total > 100) {
-                    $total = 100;
-                }
+                $ca = floatval($data['ca_score'] ?? 0);
+                $exam = $canEditExamScores ? floatval($data['exam_score'] ?? 0) : floatval($reg->exam_score ?? 0);
+                $total = min(100, $ca + $exam);
 
                 $grading = $this->gradingService->calculate($total, $reg ?? $course);
 
@@ -391,8 +467,18 @@ class ResultController extends Controller
 
         $session = Session::findOrFail($request->session_id);
 
+        $maxScores = $this->resolveMaxScores($course);
+        $canEditExamScores = $this->canEnterExamScores($user);
+        $caAccess = $this->resolveCaUploadAccess($user);
+        if (! $canEditExamScores && ! $caAccess['allowed']) {
+            return back()->with('error', $caAccess['reason'] ?? 'CA score upload is currently closed.');
+        }
+
         try {
-            Excel::import(new ResultImport($course, $session, $this->gradingService), $request->file('file'));
+            Excel::import(
+                new ResultImport($course, $session, $this->gradingService, $maxScores['ca'], $maxScores['exam'], $canEditExamScores),
+                $request->file('file')
+            );
 
             return back()->with('success', 'Results imported successfully.');
         } catch (\Exception $e) {

@@ -43,6 +43,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'scan_exam_cards',
             'mark_exam_attendance',
             'log_exam_incidents',
+            'manage_exam_settings',
+            'enter_exam_scores',
             'manage_exams', // Global Override
             
             // Result Management
@@ -333,6 +335,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'scan_exam_cards',
             'mark_exam_attendance',
             'log_exam_incidents',
+            'manage_exam_settings',
+            'enter_exam_scores',
             'manage_exams',
             'manage_courses',
             'manage_timetables',

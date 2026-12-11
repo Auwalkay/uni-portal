@@ -4,7 +4,7 @@ import {
     BookOpen, Folder, LayoutGrid, Users, Shield, GraduationCap, CreditCard, FileText, 
     Banknote, Calendar, CalendarRange, Wallet, DollarSign, Award, Building, Package, 
     LifeBuoy, Library, Activity, Megaphone, UserCheck, FolderTree, QrCode, ShieldAlert, 
-    BookPlus, Inbox, FlaskConical, FileCheck, ScrollText, GitPullRequest, FileSpreadsheet 
+    BookPlus, Inbox, FlaskConical, FileCheck, ScrollText, GitPullRequest, FileSpreadsheet, Settings 
 } from 'lucide-vue-next';
 
 import NavFooter from '@/components/NavFooter.vue';
@@ -259,6 +259,12 @@ const examinationsItems = computed(() => {
             href: route().has('admin.exams.incidents.index') ? route('admin.exams.incidents.index') : '/admin/exams/incidents',
             icon: ShieldAlert,
             show: hasRole(['admin', 'lecturer', 'course_coordinator', 'dean', 'hod', 'staff']) || hasPermission('manage_exams') || hasPermission('log_exam_incidents'),
+        },
+        {
+            title: 'Exam Settings',
+            href: route().has('admin.exams.settings.index') ? route('admin.exams.settings.index') : '/admin/exams/settings',
+            icon: Settings,
+            show: hasRole('admin') || hasPermission('manage_exam_settings') || hasPermission('manage_exams'),
         },
     ].filter(i => i.show);
 });
