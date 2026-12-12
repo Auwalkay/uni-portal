@@ -163,6 +163,14 @@ Route::middleware(['permission:manage_courses|view_results|view_department_cours
     Route::get('/student-attendance/export', [\App\Http\Controllers\Admin\StudentAttendanceController::class, 'export'])->name('student_attendance.export');
 });
 
+// University-Wide Virtual Classes Management
+Route::middleware(['permission:manage_virtual_classes'])->prefix('virtual-classes')->name('virtual_classes.')->group(function () {
+    Route::get('/', [\App\Http\Controllers\Admin\VirtualClassController::class, 'index'])->name('index');
+    Route::get('/{lectureSession}/attendance', [\App\Http\Controllers\Admin\VirtualClassController::class, 'attendance'])->name('attendance');
+    Route::post('/{lectureSession}/sync-attendance', [\App\Http\Controllers\Admin\VirtualClassController::class, 'syncAttendance'])->name('sync');
+    Route::get('/{lectureSession}/attendance/export', [\App\Http\Controllers\Admin\VirtualClassController::class, 'exportAttendance'])->name('attendance.export');
+});
+
 // General Academics & Sessions
 Route::middleware(['permission:manage_faculties|manage_departments|manage_programmes|manage_courses|manage_academic_sessions|view_courses|view_department_courses|view_faculty_courses'])->group(function () {
     Route::get('/academics', fn () => redirect()->route('admin.academics.faculties'))->name('academics.index');

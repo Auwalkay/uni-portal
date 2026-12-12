@@ -4,7 +4,7 @@ import {
     BookOpen, Folder, LayoutGrid, Users, Shield, GraduationCap, CreditCard, FileText, 
     Banknote, Calendar, CalendarRange, Wallet, DollarSign, Award, Building, Package, 
     LifeBuoy, Library, Activity, Megaphone, UserCheck, FolderTree, QrCode, ShieldAlert, 
-    BookPlus, Inbox, FlaskConical, FileCheck, ScrollText, GitPullRequest, FileSpreadsheet, Settings 
+    BookPlus, Inbox, FlaskConical, FileCheck, ScrollText, GitPullRequest, FileSpreadsheet, Settings, Video 
 } from 'lucide-vue-next';
 
 import NavFooter from '@/components/NavFooter.vue';
@@ -192,6 +192,12 @@ const academicsItems = computed(() => {
             href: '/admin/student-attendance',
             icon: UserCheck,
             show: hasRole(['admin', 'super_admin', 'dean', 'hod']) || hasPermission('manage_courses') || hasPermission('view_results'),
+        },
+        {
+            title: 'Virtual Classes',
+            href: '/admin/virtual-classes',
+            icon: Video,
+            show: hasRole(['admin', 'super_admin']) || hasPermission('manage_virtual_classes'),
         },
     ].filter(i => i.show);
 });

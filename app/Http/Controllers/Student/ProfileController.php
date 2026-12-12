@@ -276,6 +276,39 @@ class ProfileController extends Controller
             $timetable = AcademicCacheService::getStudentTimetable($student->id, $currentStudentSession->session_id);
         }
 
+        // Fetch Today's Virtual Classes for Registered Courses
+        $todayVirtualClasses = [];
+        if ($student && $resolvedSession) {
+            $registeredCourseIds = CourseRegistration::where('student_id', $student->id)
+                ->where('session_id', $resolvedSession->id)
+                ->pluck('course_id');
+
+            if ($registeredCourseIds->isNotEmpty()) {
+                $todayVirtualClasses = \App\Models\CourseLectureSession::with([
+                    'course:id,code,title',
+                    'recordedBy:id,name',
+                ])
+                    ->where('is_virtual', true)
+                    ->where('session_id', $resolvedSession->id)
+                    ->whereDate('lecture_date', now()->toDateString())
+                    ->whereIn('course_id', $registeredCourseIds)
+                    ->orderBy('start_time', 'asc')
+                    ->get()
+                    ->filter(fn ($vs) => $vs->appliesToDepartment($student->department_id))
+                    ->map(fn ($vs) => [
+                        'id' => $vs->id,
+                        'course_code' => $vs->course?->code ?? 'COURSE',
+                        'course_title' => $vs->course?->title ?? '',
+                        'topic' => $vs->topic ?: ($vs->course?->title ?? 'Virtual Class'),
+                        'lecturer_name' => $vs->recordedBy?->name ?? 'Lecturer',
+                        'start_time' => $vs->start_time,
+                        'end_time' => $vs->end_time,
+                        'is_live' => $vs->isLiveNow(),
+                    ])
+                    ->values();
+            }
+        }
+
         // Check School Fee status for CURRENT session
         $schoolFeeStatus = 'unpaid';
         if ($resolvedSession) {
@@ -325,6 +358,7 @@ class ProfileController extends Controller
                 'semester' => $resolvedSemester->name ?? 'N/A',
             ],
             'timetable' => $timetable,
+            'todayVirtualClasses' => $todayVirtualClasses,
             'activeSession' => $resolvedSession ? [
                 'id' => $resolvedSession->id,
                 'name' => $resolvedSession->name,
