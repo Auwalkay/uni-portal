@@ -783,11 +783,15 @@ class CourseController extends Controller
         $validated = $request->validate([
             'topic' => 'required|string|max:255',
             'lecture_date' => 'required|date',
-            'start_time' => 'required|date_format:H:i',
-            'end_time' => 'required|date_format:H:i|after:start_time',
+            'start_time' => 'required|date_format:H:i|after_or_equal:07:30|before:17:30',
+            'end_time' => 'required|date_format:H:i|after:start_time|before_or_equal:17:30',
             'department_ids' => 'nullable|array',
             'department_ids.*' => 'exists:departments,id',
             'notes' => 'nullable|string|max:500',
+        ], [
+            'start_time.after_or_equal' => 'Virtual classes can only be scheduled between 7:30 AM and 5:30 PM (no night classes).',
+            'start_time.before' => 'Virtual classes can only be scheduled between 7:30 AM and 5:30 PM (no night classes).',
+            'end_time.before_or_equal' => 'Virtual classes must end by 5:30 PM (no night classes).',
         ]);
 
         $session = Session::current() ?? Session::latest()->first();

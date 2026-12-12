@@ -33,6 +33,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'manage_academic_sessions',
             'manage_timetables', 'view_timetables', 'create_timetables', 'edit_timetables', 'delete_timetables',
             'assign_coordinators',
+            'manage_virtual_classes',
             // Exam Management (Granular)
             'view_exams',
             'create_exams',

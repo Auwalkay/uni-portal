@@ -5,7 +5,7 @@ import {
     BookOpen, Users, ArrowLeft, Download, Search, MoreHorizontal,
     Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, X, Loader2,
     Calendar, CalendarCheck, Trash2, ShieldCheck, User, Filter, RotateCcw,
-    Building2, GraduationCap, Layers, CheckSquare, Square, Eye, Video, RefreshCw, ExternalLink, Clock
+    Building2, GraduationCap, Layers, CheckSquare, Square, Eye, Video, RefreshCw, ExternalLink, Clock, Copy, Check
 } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -376,6 +376,19 @@ const submitVirtualClass = () => {
 };
 
 const syncingSessionId = ref<string | null>(null);
+const copiedSessionId = ref<string | null>(null);
+const copyMeetLink = async (sessionId: string, url: string | null) => {
+    if (!url) return;
+    try {
+        await navigator.clipboard.writeText(url);
+        copiedSessionId.value = sessionId;
+        setTimeout(() => {
+            if (copiedSessionId.value === sessionId) copiedSessionId.value = null;
+        }, 2000);
+    } catch {
+        // Fallback if clipboard API unavailable
+    }
+};
 const syncVirtualAttendance = (sessionId: string) => {
     syncingSessionId.value = sessionId;
     router.post(
@@ -1262,6 +1275,17 @@ const avgAttendanceRate = computed(() => {
                                         </Button>
                                     </a>
                                     <Button
+                                        v-if="vs.meeting_url"
+                                        size="sm"
+                                        variant="outline"
+                                        class="gap-1.5"
+                                        @click="copyMeetLink(vs.id, vs.meeting_url)"
+                                    >
+                                        <Check v-if="copiedSessionId === vs.id" class="w-3.5 h-3.5 text-emerald-600" />
+                                        <Copy v-else class="w-3.5 h-3.5" />
+                                        {{ copiedSessionId === vs.id ? 'Copied!' : 'Copy Link' }}
+                                    </Button>
+                                    <Button
                                         size="sm"
                                         variant="outline"
                                         class="gap-1.5"
@@ -1826,13 +1850,17 @@ const avgAttendanceRate = computed(() => {
                         </div>
                         <div class="space-y-1.5">
                             <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Start Time</label>
-                            <Input type="time" v-model="virtualClassForm.start_time" required />
+                            <Input type="time" v-model="virtualClassForm.start_time" min="07:30" max="17:29" required />
                         </div>
                         <div class="space-y-1.5">
                             <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">End Time</label>
-                            <Input type="time" v-model="virtualClassForm.end_time" required />
+                            <Input type="time" v-model="virtualClassForm.end_time" min="07:31" max="17:30" required />
                         </div>
                     </div>
+                    <p class="text-[11px] text-muted-foreground">Allowed hours: 7:30 AM – 5:30 PM (no night classes).</p>
+                    <p v-if="virtualClassForm.errors.start_time || virtualClassForm.errors.end_time" class="text-xs text-rose-600 font-medium">
+                        {{ virtualClassForm.errors.start_time || virtualClassForm.errors.end_time }}
+                    </p>
 
                     <div class="space-y-1.5" v-if="departments && departments.length > 0">
                         <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Target Departments (leave unchecked for all)</label>

@@ -33,7 +33,9 @@ import {
     Sparkles,
     Building2,
     Layers,
-    FileCheck
+    FileCheck,
+    Video,
+    ExternalLink
 } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -71,6 +73,16 @@ const props = defineProps<{
         semester: string;
     };
     timetable?: Array<any>;
+    todayVirtualClasses?: Array<{
+        id: string;
+        course_code: string;
+        course_title: string;
+        topic: string;
+        lecturer_name: string;
+        start_time: string | null;
+        end_time: string | null;
+        is_live: boolean;
+    }>;
     pendingSession?: string;
     announcements?: Array<any>;
     activeSession?: {
@@ -89,6 +101,17 @@ const pinnedAnnouncements = computed(() => {
 const hasPaidEnough = computed(() => {
     return props.schoolFeeStatus === 'paid' || props.schoolFeeStatus === 'partial';
 });
+
+const formatVirtualTime = (time: string | null) => {
+    if (!time) return '';
+    const parts = time.split(':');
+    let h = parseInt(parts[0], 10);
+    if (isNaN(h)) return time;
+    const m = parts[1] || '00';
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${h}:${m} ${ampm}`;
+};
 
 const isSecondSemester = computed(() => {
     return props.stats?.semester && (props.stats.semester.toLowerCase().includes('second') || props.stats.semester === '2');
@@ -914,6 +937,52 @@ const greeting = () => {
                 <!-- Recent Activity / Notifications -->
                 <!-- Recent Activity / Notifications -->
                 <div class="col-span-3 space-y-6">
+                     <!-- Today's Virtual Classes (Simple & Matured) -->
+                     <Card v-if="todayVirtualClasses && todayVirtualClasses.length > 0" class="border border-slate-200 dark:border-slate-800 bg-card shadow-sm rounded-xl overflow-hidden">
+                        <CardHeader class="px-4 py-3.5 border-b border-slate-100 dark:border-slate-800 flex flex-row items-center justify-between space-y-0">
+                            <CardTitle class="text-sm font-semibold flex items-center gap-2 text-slate-900 dark:text-white">
+                                <Video class="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                                Today's Virtual Classes
+                            </CardTitle>
+                            <Link :href="route('student.timetable.index')" class="text-xs text-muted-foreground hover:text-foreground font-medium flex items-center gap-0.5">
+                                Schedule <ChevronRight class="w-3.5 h-3.5" />
+                            </Link>
+                        </CardHeader>
+                        <CardContent class="p-0 divide-y divide-slate-100 dark:divide-slate-800">
+                            <div
+                                v-for="vc in todayVirtualClasses"
+                                :key="vc.id"
+                                class="p-4 space-y-2.5 hover:bg-slate-50/70 dark:hover:bg-slate-800/30 transition-colors"
+                            >
+                                <div class="flex items-start justify-between gap-2">
+                                    <div class="min-w-0 space-y-0.5">
+                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                            <Badge variant="outline" class="font-mono text-[10px] font-semibold">{{ vc.course_code }}</Badge>
+                                            <span v-if="vc.is_live" class="inline-flex items-center gap-1 text-[10px] font-medium text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/50 px-1.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                                Live
+                                            </span>
+                                        </div>
+                                        <p class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ vc.topic }}</p>
+                                    </div>
+                                    <a :href="route('student.virtual_classes.join', vc.id)" target="_blank" rel="noopener noreferrer" class="shrink-0">
+                                        <Button size="sm" variant="outline" class="h-7 px-2.5 text-xs gap-1 font-medium">
+                                            <ExternalLink class="w-3 h-3" />
+                                            Join
+                                        </Button>
+                                    </a>
+                                </div>
+                                <div class="flex items-center gap-3 text-xs text-muted-foreground">
+                                    <span v-if="vc.start_time" class="flex items-center gap-1">
+                                        <Clock class="w-3 h-3" />
+                                        {{ formatVirtualTime(vc.start_time) }} – {{ formatVirtualTime(vc.end_time) }}
+                                    </span>
+                                    <span class="truncate">{{ vc.lecturer_name }}</span>
+                                </div>
+                            </div>
+                        </CardContent>
+                     </Card>
+
                      <!-- Today's Schedule (Mini) -->
                      <!-- Today's Schedule (Mini) -->
                      <Card class="bg-indigo-900 text-white border-0 shadow-lg relative overflow-hidden">

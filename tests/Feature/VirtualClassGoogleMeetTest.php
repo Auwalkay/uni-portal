@@ -280,4 +280,69 @@ class VirtualClassGoogleMeetTest extends TestCase
                 ->exists()
         );
     }
+
+    public function test_lecturer_cannot_schedule_virtual_class_outside_daytime_hours(): void
+    {
+        // Night class (18:00 - 20:00) is rejected
+        $this->actingAs($this->lecturerUser)
+            ->post(route('admin.teaching.courses.virtual_classes.store', $this->course->id), [
+                'topic' => 'Night Class',
+                'lecture_date' => now()->toDateString(),
+                'start_time' => '18:00',
+                'end_time' => '20:00',
+            ])
+            ->assertSessionHasErrors(['start_time', 'end_time']);
+
+        // Early morning before 07:30 is rejected
+        $this->actingAs($this->lecturerUser)
+            ->post(route('admin.teaching.courses.virtual_classes.store', $this->course->id), [
+                'topic' => 'Too Early',
+                'lecture_date' => now()->toDateString(),
+                'start_time' => '06:30',
+                'end_time' => '08:30',
+            ])
+            ->assertSessionHasErrors(['start_time']);
+    }
+
+    public function test_manage_virtual_classes_permission_allows_filtering_and_viewing_attendance(): void
+    {
+        $lectureSession = CourseLectureSession::create([
+            'course_id' => $this->course->id,
+            'session_id' => $this->session->id,
+            'lecture_date' => now()->toDateString(),
+            'is_virtual' => true,
+            'topic' => 'Admin Monitored Lecture',
+            'start_time' => '09:00',
+            'end_time' => '11:00',
+            'meeting_url' => 'https://meet.google.com/admin-view-789',
+            'recorded_by' => $this->lecturerUser->id,
+        ]);
+
+        // Lecturer without manage_virtual_classes gets 403
+        $this->actingAs($this->lecturerUser)
+            ->get(route('admin.virtual_classes.index'))
+            ->assertStatus(403);
+
+        $manager = User::create([
+            'name' => 'Virtual Class Coordinator',
+            'email' => 'vc-manager@miu.edu.ng',
+            'password' => Hash::make('password'),
+            'email_verified_at' => now(),
+        ]);
+        $manager->givePermissionTo(['access_admin_dashboard', 'manage_virtual_classes']);
+
+        $this->actingAs($manager)
+            ->get(route('admin.virtual_classes.index', [
+                'session_id' => $this->session->id,
+                'faculty_id' => $this->course->department->faculty_id,
+                'department_id' => $this->course->department_id,
+                'search' => 'CSC 301',
+            ]))
+            ->assertOk();
+
+        $this->actingAs($manager)
+            ->getJson(route('admin.virtual_classes.attendance', $lectureSession->id))
+            ->assertOk()
+            ->assertJsonPath('session.id', $lectureSession->id);
+    }
 }
