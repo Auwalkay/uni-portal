@@ -104,6 +104,9 @@ Route::middleware(['permission:manage_hostel_fees'])->group(function () {
 Route::middleware(['permission:manage_system_settings'])->group(function () {
     Route::get('/settings', [\App\Http\Controllers\Admin\SystemSettingsController::class, 'index'])->name('settings.index');
     Route::post('/settings/update', [\App\Http\Controllers\Admin\SystemSettingsController::class, 'updateSetting'])->name('settings.update');
+    Route::get('/settings/google-meet/connect', [\App\Http\Controllers\Admin\SystemSettingsController::class, 'connectGoogleMeet'])->name('settings.google_meet.connect');
+    Route::get('/settings/google-meet/callback', [\App\Http\Controllers\Admin\SystemSettingsController::class, 'googleMeetCallback'])->name('settings.google_meet.callback');
+    Route::post('/settings/google-meet/disconnect', [\App\Http\Controllers\Admin\SystemSettingsController::class, 'disconnectGoogleMeet'])->name('settings.google_meet.disconnect');
 
     Route::get('/settings/roles', [RoleController::class, 'index'])->name('settings.roles.index');
     Route::get('/settings/roles/create', [RoleController::class, 'create'])->name('settings.roles.create');

@@ -10,12 +10,14 @@ use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Illuminate\Support\Facades\DB;
 use App\Models\SystemSetting;
+use App\Services\GoogleMeetService;
 
 class SystemSettingsController extends Controller
 {
-    public function index()
+    public function index(GoogleMeetService $googleMeetService)
     {
         return Inertia::render('Admin/Settings/Index', [
+            'googleMeetStatus' => $googleMeetService->getStatus(),
             'stats' => [
                 'roles_count' => Role::count(),
                 'permissions_count' => Permission::count(),
@@ -80,5 +82,60 @@ class SystemSettingsController extends Controller
         }
 
         return back()->with('success', 'Setting updated successfully.');
+    }
+
+    public function connectGoogleMeet(GoogleMeetService $googleMeetService)
+    {
+        try {
+            $redirectUri = config('services.google.redirect') ?: route('admin.settings.google_meet.callback');
+            $url = $googleMeetService->getAuthorizationUrl($redirectUri);
+
+            return Inertia::location($url);
+        } catch (\Throwable $e) {
+            return back()->with('error', $e->getMessage());
+        }
+    }
+
+    public function googleMeetCallback(Request $request, GoogleMeetService $googleMeetService)
+    {
+        if ($request->filled('error')) {
+            return redirect()->route('admin.settings.index')
+                ->with('error', 'Google authorization was cancelled or denied: ' . $request->input('error'));
+        }
+
+        $code = $request->input('code');
+        if (!$code) {
+            return redirect()->route('admin.settings.index')
+                ->with('error', 'Missing authorization code from Google.');
+        }
+
+        try {
+            $redirectUri = config('services.google.redirect') ?: route('admin.settings.google_meet.callback');
+            $result = $googleMeetService->handleCallback($code, $redirectUri);
+            $email = $result['email'] ?? 'Workspace account';
+
+            activity('system_settings')
+                ->causedBy(auth()->user())
+                ->withProperties(['email' => $email, 'ip_address' => $request->ip()])
+                ->log("Connected Google Workspace account [{$email}] for Virtual Classes");
+
+            return redirect()->route('admin.settings.index')
+                ->with('success', "Connected Google Workspace account ({$email}) for Google Meet virtual classes.");
+        } catch (\Throwable $e) {
+            return redirect()->route('admin.settings.index')
+                ->with('error', 'Failed to connect Google Workspace: ' . $e->getMessage());
+        }
+    }
+
+    public function disconnectGoogleMeet(Request $request, GoogleMeetService $googleMeetService)
+    {
+        $googleMeetService->disconnect();
+
+        activity('system_settings')
+            ->causedBy(auth()->user())
+            ->withProperties(['ip_address' => $request->ip()])
+            ->log('Disconnected Google Workspace account for Virtual Classes');
+
+        return back()->with('success', 'Google Workspace account disconnected.');
     }
 }

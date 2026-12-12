@@ -39,6 +39,7 @@ Route::prefix('student')->name('student.')->middleware('permission:access_studen
         Route::get('/courses/exam-card', [\App\Http\Controllers\Student\CourseRegistrationController::class, 'downloadExamCard'])->name('courses.exam_card');
 
         Route::get('/timetable', [TimetableController::class, 'index'])->name('timetable.index');
+        Route::get('/virtual-classes/{lectureSession}/join', [TimetableController::class, 'joinVirtualClass'])->name('virtual_classes.join');
         Route::get('/attendance', [\App\Http\Controllers\Student\AttendanceController::class, 'index'])->name('attendance.index');
         Route::get('/exam-docket', [ExamDocketController::class, 'index'])->name('exam_docket.index');
         Route::get('/exam-docket-alt', [ExamDocketController::class, 'index'])->name('exam-docket.index');

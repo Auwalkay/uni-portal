@@ -151,6 +151,10 @@ Route::middleware(['permission:view_results'])->prefix('teaching')->name('teachi
     Route::delete('/courses/{course}/attendance/{date}', [CourseController::class, 'deleteAttendanceDate'])->name('courses.attendance.delete');
     Route::get('/courses/{course}/attendance/{date}/details', [CourseController::class, 'attendanceDateDetails'])->name('courses.attendance.details');
     Route::get('/courses/{course}/attendance/export', [CourseController::class, 'exportAttendance'])->name('courses.attendance.export');
+    Route::post('/courses/{course}/virtual-classes', [CourseController::class, 'storeVirtualClass'])->name('courses.virtual_classes.store');
+    Route::post('/courses/{course}/virtual-classes/{lectureSession}/sync-attendance', [CourseController::class, 'syncVirtualAttendance'])->name('courses.virtual_classes.sync');
+    Route::get('/courses/{course}/virtual-classes/{lectureSession}/attendance', [CourseController::class, 'virtualAttendanceReport'])->name('courses.virtual_classes.attendance');
+    Route::get('/courses/{course}/virtual-classes/{lectureSession}/attendance/export', [CourseController::class, 'exportVirtualAttendance'])->name('courses.virtual_classes.attendance.export');
 });
 
 // University-Wide Student Attendance Records (Admin / Dean / HOD)
