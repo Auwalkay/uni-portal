@@ -255,6 +255,9 @@ class FinanceController extends Controller
         $validated = $request->validate([
             'semester_id' => 'nullable|exists:semesters,id',
             'amount' => 'required|numeric|min:0',
+            'faculty_id' => 'nullable|exists:faculties,id',
+            'department_id' => 'nullable|exists:departments,id',
+            'program_id' => 'nullable|exists:programmes,id',
             'level' => 'nullable|string',
             'entry_mode' => 'nullable|string|in:Undergraduate,UTME,Direct Entry,Transfer,Postgraduate,PGD,MBA,MIM,MSc,PhD',
             'is_compulsory' => 'boolean',

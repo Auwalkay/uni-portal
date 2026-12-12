@@ -4,20 +4,23 @@ import StudentLayout from '@/layouts/StudentLayout.vue';
 import { Head, Link } from '@inertiajs/vue3';
 import { 
     CalendarClock, MapPin, User, BookOpen, Calendar, Clock, 
-    Building2, ShieldCheck, ArrowRight, Sparkles, FileText, Lock
+    Building2, ShieldCheck, ArrowRight, Sparkles, FileText, Lock, Video, ExternalLink
 } from 'lucide-vue-next';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { route } from 'ziggy-js';
 
 const props = withDefaults(defineProps<{
     student: any;
     timetables: any[];
+    virtualClasses?: any[];
     examSchedules?: any[];
     isExamPublished?: boolean;
     session: any;
     semester: any;
 }>(), {
+    virtualClasses: () => [],
     examSchedules: () => [],
     isExamPublished: false,
 });
@@ -111,6 +114,47 @@ const formatDate = (dateString: string) => {
                         </Badge>
                     </button>
                 </div>
+
+                <!-- Live & Upcoming Virtual Classes (Google Meet) -->
+                <Card v-if="virtualClasses && virtualClasses.length > 0" class="shadow-xl border-0 ring-1 ring-emerald-200 bg-white/95 backdrop-blur-sm">
+                    <CardHeader class="pb-3 border-b border-emerald-100/80">
+                        <CardTitle class="flex items-center gap-2 text-emerald-950 text-lg">
+                            <Video class="w-5 h-5 text-emerald-600" />
+                            Virtual Classes (Google Meet)
+                        </CardTitle>
+                        <CardDescription>Click Join Class to enter the live session and record your attendance automatically.</CardDescription>
+                    </CardHeader>
+                    <CardContent class="pt-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div
+                            v-for="vc in virtualClasses"
+                            :key="vc.id"
+                            class="p-4 rounded-xl border border-emerald-100 bg-emerald-50/40 flex flex-col justify-between gap-3"
+                        >
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between gap-2">
+                                    <Badge variant="outline" class="font-mono text-xs bg-white">{{ vc.course_code }}</Badge>
+                                    <Badge v-if="vc.is_live" class="bg-emerald-600 text-white text-[10px]">Live Now</Badge>
+                                    <Badge v-else variant="secondary" class="text-[10px]">Upcoming</Badge>
+                                </div>
+                                <h3 class="font-bold text-sm text-gray-900">{{ vc.topic }}</h3>
+                                <p class="text-xs text-gray-600 flex items-center gap-1.5">
+                                    <Calendar class="w-3.5 h-3.5 text-emerald-600" />
+                                    {{ vc.formatted_date }}
+                                </p>
+                                <p v-if="vc.start_time" class="text-xs text-gray-600 flex items-center gap-1.5">
+                                    <Clock class="w-3.5 h-3.5 text-emerald-600" />
+                                    {{ formatTime(vc.start_time) }} - {{ formatTime(vc.end_time) }}
+                                </p>
+                            </div>
+                            <a :href="route('student.virtual_classes.join', vc.id)" target="_blank" rel="noopener noreferrer" class="w-full">
+                                <Button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5" size="sm">
+                                    <ExternalLink class="w-3.5 h-3.5" />
+                                    Join Class
+                                </Button>
+                            </a>
+                        </div>
+                    </CardContent>
+                </Card>
 
                 <!-- TAB 1: WEEKLY CLASS TIMETABLE -->
                 <Card v-if="activeTab === 'class'" class="shadow-xl border-0 ring-1 ring-black/5 bg-white/95 backdrop-blur-sm">

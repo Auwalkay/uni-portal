@@ -18,7 +18,8 @@ import {
     CreditCard,
     Home,
     BookOpen,
-    GraduationCap
+    GraduationCap,
+    Video
 } from 'lucide-vue-next';
 import { route } from 'ziggy-js';
 import {
@@ -70,7 +71,12 @@ const props = defineProps<{
         lecturer_self_allocation_max_courses?: number;
         enforce_attendance_for_exam_docket?: boolean;
         attendance_exam_docket_min_percentage?: number;
-    }
+    },
+    googleMeetStatus?: {
+        configured: boolean;
+        connected: boolean;
+        email?: string | null;
+    };
 }>();
 
 // Breadcrumbs
@@ -1228,6 +1234,58 @@ const settingsModules = [
                     </div>
                 </div>
             </div>
+
+            <!-- Google Meet Virtual Classes Integration -->
+            <Card class="border border-slate-200 shadow-sm rounded-2xl overflow-hidden">
+                <CardHeader class="bg-slate-50/70 border-b border-slate-100">
+                    <div class="flex items-center justify-between gap-4 flex-wrap">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2.5 rounded-xl bg-emerald-100 text-emerald-700">
+                                <Video class="w-5 h-5" />
+                            </div>
+                            <div>
+                                <CardTitle class="text-lg">Google Meet Virtual Classes</CardTitle>
+                                <CardDescription>
+                                    Connect a single Google Workspace organizer account (e.g. classes@miu.edu.ng) to auto-create Meet rooms and sync attendance.
+                                </CardDescription>
+                            </div>
+                        </div>
+                        <Badge :variant="googleMeetStatus?.connected ? 'default' : 'secondary'">
+                            {{ googleMeetStatus?.connected ? 'Connected' : 'Not Connected' }}
+                        </Badge>
+                    </div>
+                </CardHeader>
+                <CardContent class="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="space-y-1 text-sm">
+                        <p v-if="!googleMeetStatus?.configured" class="text-amber-700 font-medium">
+                            Set <code class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200">GOOGLE_CLIENT_ID</code> and
+                            <code class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200">GOOGLE_CLIENT_SECRET</code> in <code class="px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200">.env</code> to enable OAuth connection.
+                        </p>
+                        <p v-else-if="googleMeetStatus?.connected" class="text-slate-700">
+                            Connected organizer account: <span class="font-semibold text-slate-900">{{ googleMeetStatus.email || 'Google Account' }}</span>
+                        </p>
+                        <p v-else class="text-slate-600">
+                            No Google Workspace account is connected yet. Lecturers will need a connected account to generate Meet links automatically.
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <Button
+                            v-if="googleMeetStatus?.connected"
+                            variant="outline"
+                            class="text-rose-600 border-rose-200 hover:bg-rose-50"
+                            @click="router.post(route('admin.settings.google_meet.disconnect'), {}, { preserveScroll: true })"
+                        >
+                            Disconnect Account
+                        </Button>
+                        <a v-if="googleMeetStatus?.configured" :href="route('admin.settings.google_meet.connect')">
+                            <Button class="bg-emerald-600 hover:bg-emerald-700 text-white gap-2">
+                                <Video class="w-4 h-4" />
+                                {{ googleMeetStatus?.connected ? 'Reconnect Google Account' : 'Connect Google Account' }}
+                            </Button>
+                        </a>
+                    </div>
+                </CardContent>
+            </Card>
                 </TabsContent>
             </Tabs>
         </div>

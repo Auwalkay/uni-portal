@@ -5,7 +5,7 @@ import {
     BookOpen, Users, ArrowLeft, Download, Search, MoreHorizontal,
     Upload, FileSpreadsheet, AlertTriangle, CheckCircle2, X, Loader2,
     Calendar, CalendarCheck, Trash2, ShieldCheck, User, Filter, RotateCcw,
-    Building2, GraduationCap, Layers, CheckSquare, Square, Eye
+    Building2, GraduationCap, Layers, CheckSquare, Square, Eye, Video, RefreshCw, ExternalLink, Clock
 } from 'lucide-vue-next';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -72,9 +72,25 @@ const props = defineProps<{
         errors: Array<{ row: number; matric: string; reason: string }>;
     } | null;
     canUploadStudents?: boolean;
+    virtualClasses?: Array<{
+        id: string;
+        topic: string;
+        lecture_date: string;
+        formatted_date: string;
+        start_time: string | null;
+        end_time: string | null;
+        meeting_url: string | null;
+        meet_space_name: string | null;
+        department_names?: string[];
+        is_all_departments?: boolean;
+        attendees_count: number;
+        attendance_synced_at?: string | null;
+        is_live?: boolean;
+    }>;
+    googleMeetConnected?: boolean;
 }>();
 
-const activeTab = ref<'students' | 'attendance'>('students');
+const activeTab = ref<'students' | 'attendance' | 'virtual'>('students');
 
 // Filters state for Enrolled Students
 const search = ref('');
@@ -335,6 +351,91 @@ const deleteAttendanceDate = (date: string) => {
     }
 };
 
+// Virtual Class (Google Meet) State
+const showVirtualClassModal = ref(false);
+const virtualClassForm = useForm({
+    topic: '',
+    lecture_date: new Date().toISOString().split('T')[0],
+    start_time: '09:00',
+    end_time: '11:00',
+    department_ids: [] as string[],
+    notes: '',
+});
+
+const submitVirtualClass = () => {
+    virtualClassForm.post(route('admin.teaching.courses.virtual_classes.store', props.course.id), {
+        preserveScroll: true,
+        onSuccess: () => {
+            showVirtualClassModal.value = false;
+            virtualClassForm.reset();
+            virtualClassForm.lecture_date = new Date().toISOString().split('T')[0];
+            virtualClassForm.start_time = '09:00';
+            virtualClassForm.end_time = '11:00';
+        },
+    });
+};
+
+const syncingSessionId = ref<string | null>(null);
+const syncVirtualAttendance = (sessionId: string) => {
+    syncingSessionId.value = sessionId;
+    router.post(
+        route('admin.teaching.courses.virtual_classes.sync', [props.course.id, sessionId]),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                syncingSessionId.value = null;
+            },
+        }
+    );
+};
+
+const showVirtualAttendeesModal = ref(false);
+const virtualAttendeesLoading = ref(false);
+const selectedVirtualSession = ref<{
+    id: string;
+    topic: string;
+    lecture_date: string;
+    meeting_url?: string;
+    attendance_synced_at?: string | null;
+} | null>(null);
+const virtualAttendees = ref<Array<{
+    id: string;
+    student_name: string;
+    matriculation_number: string;
+    email: string;
+    department: string;
+    joined_at: string;
+    left_at: string;
+    duration_minutes: number | null;
+    source: string;
+}>>([]);
+
+const openVirtualAttendees = async (session: NonNullable<typeof props.virtualClasses>[number]) => {
+    showVirtualAttendeesModal.value = true;
+    virtualAttendeesLoading.value = true;
+    selectedVirtualSession.value = {
+        id: session.id,
+        topic: session.topic,
+        lecture_date: session.formatted_date,
+        meeting_url: session.meeting_url || undefined,
+        attendance_synced_at: session.attendance_synced_at,
+    };
+    virtualAttendees.value = [];
+
+    try {
+        const res = await fetch(route('admin.teaching.courses.virtual_classes.attendance', [props.course.id, session.id]), {
+            headers: { Accept: 'application/json' },
+        });
+        const data = await res.json();
+        virtualAttendees.value = data.attendees || [];
+    } catch {
+        virtualAttendees.value = [];
+    } finally {
+        virtualAttendeesLoading.value = false;
+    }
+};
+
 const showDateDetailsModal = ref(false);
 const dateDetailsLoading = ref(false);
 const dateDetailsSearch = ref('');
@@ -515,6 +616,24 @@ const avgAttendanceRate = computed(() => {
                         :class="activeTab === 'attendance' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'"
                     >
                         {{ attendanceHistory?.length || 0 }} Dates
+                    </span>
+                </button>
+
+                <button
+                    type="button"
+                    @click="activeTab = 'virtual'"
+                    class="pb-3 px-3 sm:px-4 text-xs sm:text-sm font-bold border-b-2 transition-all flex items-center gap-1.5 sm:gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                    :class="activeTab === 'virtual'
+                        ? 'border-emerald-600 text-emerald-700 dark:text-emerald-400 font-extrabold'
+                        : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'"
+                >
+                    <Video class="w-4 h-4" />
+                    <span>Virtual Classes</span>
+                    <span
+                        class="text-[10px] sm:text-[11px] px-2 py-0.5 rounded-full font-bold"
+                        :class="activeTab === 'virtual' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'"
+                    >
+                        {{ virtualClasses?.length || 0 }}
                     </span>
                 </button>
             </div>
@@ -1077,6 +1196,96 @@ const avgAttendanceRate = computed(() => {
                     </div>
                 </Card>
             </div>
+
+            <!-- 4b. TAB 3: Virtual Classes (Google Meet) -->
+            <div v-if="activeTab === 'virtual'" class="space-y-4 w-full min-w-0">
+                <Card class="border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-xs rounded-2xl overflow-hidden w-full min-w-0">
+                    <CardHeader class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                            <CardTitle class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                <Video class="w-4 h-4 text-emerald-600" />
+                                <span>Google Meet Virtual Classes</span>
+                            </CardTitle>
+                            <CardDescription class="text-xs mt-0.5">
+                                Schedule live Google Meet classes and track verified student attendance.
+                            </CardDescription>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <Badge v-if="!googleMeetConnected" variant="secondary" class="text-[11px] bg-amber-50 text-amber-700 border-amber-200">
+                                Google Workspace Not Connected
+                            </Badge>
+                            <Button
+                                size="sm"
+                                class="bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                                :disabled="!googleMeetConnected"
+                                @click="showVirtualClassModal = true"
+                            >
+                                <Video class="w-3.5 h-3.5" />
+                                Schedule Virtual Class
+                            </Button>
+                        </div>
+                    </CardHeader>
+                    <CardContent class="p-0">
+                        <div v-if="!virtualClasses || virtualClasses.length === 0" class="p-10 text-center text-muted-foreground space-y-2">
+                            <Video class="w-10 h-10 mx-auto text-slate-300" />
+                            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">No virtual classes scheduled yet.</p>
+                            <p class="text-xs">Click "Schedule Virtual Class" to generate a Google Meet room for enrolled students.</p>
+                        </div>
+
+                        <div v-else class="divide-y divide-slate-100 dark:divide-slate-800">
+                            <div
+                                v-for="vs in virtualClasses"
+                                :key="vs.id"
+                                class="p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-slate-50/60 dark:hover:bg-slate-800/30 transition-colors"
+                            >
+                                <div class="space-y-1.5">
+                                    <div class="flex items-center gap-2 flex-wrap">
+                                        <span class="font-bold text-sm text-slate-900 dark:text-white">{{ vs.topic }}</span>
+                                        <Badge v-if="vs.is_live" class="bg-emerald-600 text-white text-[10px]">Live Now</Badge>
+                                        <Badge variant="outline" class="text-[10px]">
+                                            {{ vs.is_all_departments ? 'All Departments' : (vs.department_names || []).join(', ') }}
+                                        </Badge>
+                                    </div>
+                                    <div class="flex items-center gap-4 text-xs text-muted-foreground flex-wrap">
+                                        <span class="flex items-center gap-1"><Calendar class="w-3.5 h-3.5" /> {{ vs.formatted_date }}</span>
+                                        <span v-if="vs.start_time" class="flex items-center gap-1"><Clock class="w-3.5 h-3.5" /> {{ vs.start_time }} - {{ vs.end_time }}</span>
+                                        <span class="font-semibold text-slate-700 dark:text-slate-300">{{ vs.attendees_count }} Attendee(s)</span>
+                                        <span v-if="vs.attendance_synced_at" class="text-[11px]">Synced {{ vs.attendance_synced_at }}</span>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <a v-if="vs.meeting_url" :href="vs.meeting_url" target="_blank" rel="noopener noreferrer">
+                                        <Button size="sm" variant="outline" class="gap-1.5 text-emerald-700 border-emerald-200 hover:bg-emerald-50">
+                                            <ExternalLink class="w-3.5 h-3.5" />
+                                            Join Meet
+                                        </Button>
+                                    </a>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        class="gap-1.5"
+                                        :disabled="syncingSessionId === vs.id"
+                                        @click="syncVirtualAttendance(vs.id)"
+                                    >
+                                        <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': syncingSessionId === vs.id }" />
+                                        Sync Meet Attendance
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        variant="secondary"
+                                        class="gap-1.5"
+                                        @click="openVirtualAttendees(vs)"
+                                    >
+                                        <Eye class="w-3.5 h-3.5" />
+                                        Attendees ({{ vs.attendees_count }})
+                                    </Button>
+                                </div>
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+            </div>
         </div>
 
         <!-- 5. Upload Students Dialog Modal -->
@@ -1587,6 +1796,126 @@ const avgAttendanceRate = computed(() => {
 
                 <DialogFooter>
                     <Button variant="outline" @click="showDateDetailsModal = false">Close</Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+
+        <!-- Schedule Virtual Class Modal -->
+        <Dialog v-model:open="showVirtualClassModal">
+            <DialogContent class="w-[calc(100vw-1.5rem)] max-w-[520px] p-4 sm:p-6 rounded-2xl">
+                <DialogHeader>
+                    <DialogTitle class="flex items-center gap-2 text-base sm:text-lg">
+                        <Video class="w-5 h-5 text-emerald-600" />
+                        Schedule Google Meet Class
+                    </DialogTitle>
+                    <DialogDescription class="text-xs sm:text-sm">
+                        Automatically creates a Google Meet room for {{ course.code }} and logs student attendance.
+                    </DialogDescription>
+                </DialogHeader>
+
+                <form @submit.prevent="submitVirtualClass" class="space-y-4 mt-2">
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Lecture Topic</label>
+                        <Input v-model="virtualClassForm.topic" placeholder="e.g. Week 4: Normalization & Indexing" required />
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Date</label>
+                            <Input type="date" v-model="virtualClassForm.lecture_date" required />
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Start Time</label>
+                            <Input type="time" v-model="virtualClassForm.start_time" required />
+                        </div>
+                        <div class="space-y-1.5">
+                            <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">End Time</label>
+                            <Input type="time" v-model="virtualClassForm.end_time" required />
+                        </div>
+                    </div>
+
+                    <div class="space-y-1.5" v-if="departments && departments.length > 0">
+                        <label class="text-xs font-semibold text-slate-700 dark:text-slate-300">Target Departments (leave unchecked for all)</label>
+                        <div class="max-h-32 overflow-y-auto border rounded-lg p-2 space-y-1.5">
+                            <label v-for="dept in departments" :key="dept.id" class="flex items-center gap-2 text-xs cursor-pointer">
+                                <input type="checkbox" :value="dept.id" v-model="virtualClassForm.department_ids" class="rounded border-slate-300" />
+                                <span>{{ dept.name }} ({{ dept.count }})</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <DialogFooter class="gap-2">
+                        <Button type="button" variant="outline" @click="showVirtualClassModal = false">Cancel</Button>
+                        <Button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white" :disabled="virtualClassForm.processing">
+                            {{ virtualClassForm.processing ? 'Creating Meet Room...' : 'Create Virtual Class' }}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+
+        <!-- Virtual Class Attendees Modal -->
+        <Dialog v-model:open="showVirtualAttendeesModal">
+            <DialogContent class="w-[calc(100vw-1.5rem)] max-w-[760px] p-4 sm:p-6 max-h-[90vh] flex flex-col rounded-2xl">
+                <DialogHeader>
+                    <DialogTitle class="flex items-center justify-between gap-2 text-base sm:text-lg pr-6">
+                        <span class="flex items-center gap-2">
+                            <Video class="w-5 h-5 text-emerald-600" />
+                            Virtual Class Attendees
+                        </span>
+                        <a
+                            v-if="selectedVirtualSession"
+                            :href="route('admin.teaching.courses.virtual_classes.attendance.export', [course.id, selectedVirtualSession.id])"
+                        >
+                            <Button size="sm" variant="outline" class="gap-1.5 text-xs">
+                                <Download class="w-3.5 h-3.5" />
+                                Export CSV
+                            </Button>
+                        </a>
+                    </DialogTitle>
+                    <DialogDescription v-if="selectedVirtualSession" class="text-xs">
+                        {{ selectedVirtualSession.topic }} • {{ selectedVirtualSession.lecture_date }}
+                    </DialogDescription>
+                </DialogHeader>
+
+                <div class="flex-1 overflow-y-auto border rounded-xl mt-2">
+                    <div v-if="virtualAttendeesLoading" class="p-10 text-center text-xs text-muted-foreground">
+                        Loading attendee list...
+                    </div>
+                    <Table v-else>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead class="text-xs">Student</TableHead>
+                                <TableHead class="text-xs">Matric No.</TableHead>
+                                <TableHead class="text-xs">Joined At</TableHead>
+                                <TableHead class="text-xs">Duration</TableHead>
+                                <TableHead class="text-xs text-right">Source</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            <TableRow v-for="att in virtualAttendees" :key="att.id">
+                                <TableCell class="text-xs font-semibold">
+                                    <div>{{ att.student_name }}</div>
+                                    <div class="text-[11px] text-muted-foreground font-normal">{{ att.email }}</div>
+                                </TableCell>
+                                <TableCell class="text-xs font-mono">{{ att.matriculation_number }}</TableCell>
+                                <TableCell class="text-xs">{{ att.joined_at }}</TableCell>
+                                <TableCell class="text-xs">{{ att.duration_minutes ? `${att.duration_minutes} mins` : '—' }}</TableCell>
+                                <TableCell class="text-right">
+                                    <Badge variant="outline" class="text-[10px] uppercase">{{ att.source }}</Badge>
+                                </TableCell>
+                            </TableRow>
+                            <TableRow v-if="virtualAttendees.length === 0">
+                                <TableCell colspan="5" class="text-center py-10 text-xs text-muted-foreground">
+                                    No attendees recorded yet.
+                                </TableCell>
+                            </TableRow>
+                        </TableBody>
+                    </Table>
+                </div>
+
+                <DialogFooter>
+                    <Button variant="outline" @click="showVirtualAttendeesModal = false">Close</Button>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

@@ -12,6 +12,9 @@ use App\Models\Department;
 use App\Models\Programme;
 use App\Models\Session;
 use App\Models\StudentCourseAttendance;
+use App\Models\VirtualClassAttendance;
+use App\Services\GoogleMeetService;
+use App\Jobs\SyncGoogleMeetAttendanceJob;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Maatwebsite\Excel\Facades\Excel;
@@ -305,6 +308,34 @@ class CourseController extends Controller
             })->values();
         }
 
+        // 4. Fetch Virtual Classes (Google Meet) for this Course
+        $virtualClasses = [];
+        if ($currentSession) {
+            $virtualClasses = CourseLectureSession::where('course_id', $course->id)
+                ->where('session_id', $currentSession->id)
+                ->where('is_virtual', true)
+                ->withCount('virtualAttendances')
+                ->orderBy('lecture_date', 'desc')
+                ->orderBy('start_time', 'desc')
+                ->get()
+                ->map(fn ($vs) => [
+                    'id' => $vs->id,
+                    'topic' => $vs->topic ?: $course->title,
+                    'lecture_date' => $vs->lecture_date instanceof \Carbon\CarbonInterface ? $vs->lecture_date->format('Y-m-d') : substr((string) $vs->lecture_date, 0, 10),
+                    'formatted_date' => $vs->lecture_date ? \Carbon\Carbon::parse($vs->lecture_date)->format('M d, Y') : '—',
+                    'start_time' => $vs->start_time,
+                    'end_time' => $vs->end_time,
+                    'meeting_url' => $vs->meeting_url,
+                    'meet_space_name' => $vs->meet_space_name,
+                    'department_names' => $vs->department_names ?? [],
+                    'is_all_departments' => empty($vs->department_ids),
+                    'attendees_count' => $vs->virtual_attendances_count,
+                    'attendance_synced_at' => $vs->attendance_synced_at?->diffForHumans(),
+                    'is_live' => $vs->isLiveNow(),
+                ])
+                ->values();
+        }
+
         return Inertia::render('Staff/Course/Show', [
             'course' => $course->only(['id', 'code', 'title', 'units']),
             'session' => $currentSession ? $currentSession->only(['id', 'name']) : ['id' => '', 'name' => 'Current Session'],
@@ -313,6 +344,8 @@ class CourseController extends Controller
             'programs' => $programs,
             'levels' => $levels,
             'attendanceHistory' => $attendanceHistory,
+            'virtualClasses' => $virtualClasses,
+            'googleMeetConnected' => app(GoogleMeetService::class)->isConnected(),
             'importSummary' => fn () => session('import_summary'),
             'attendanceSummary' => fn () => session('attendance_summary'),
             'canUploadStudents' => $this->canUploadCourseStudents($user),
@@ -737,5 +770,169 @@ class CourseController extends Controller
             'date' => $date,
             'records' => $records,
         ]);
+    }
+
+    /**
+     * Schedule a Google Meet virtual class for this course.
+     */
+    public function storeVirtualClass(Request $request, Course $course, GoogleMeetService $googleMeetService)
+    {
+        $user = auth()->user();
+        $this->authorizeCourseAccess($course, $user);
+
+        $validated = $request->validate([
+            'topic' => 'required|string|max:255',
+            'lecture_date' => 'required|date',
+            'start_time' => 'required|date_format:H:i',
+            'end_time' => 'required|date_format:H:i|after:start_time',
+            'department_ids' => 'nullable|array',
+            'department_ids.*' => 'exists:departments,id',
+            'notes' => 'nullable|string|max:500',
+        ]);
+
+        $session = Session::current() ?? Session::latest()->first();
+        if (! $session) {
+            return back()->with('error', 'Active academic session not found.');
+        }
+
+        if (! $googleMeetService->isConnected()) {
+            return back()->with('error', 'Google Workspace account is not connected. Ask an administrator to connect it in System Settings.');
+        }
+
+        try {
+            $meetData = $googleMeetService->createVirtualClassSpace($course, $validated);
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Failed to create Google Meet room: ' . $e->getMessage());
+        }
+
+        $deptIds = ! empty($validated['department_ids']) ? array_values(array_filter($validated['department_ids'])) : null;
+        $deptNames = $deptIds ? Department::whereIn('id', $deptIds)->pluck('name')->toArray() : null;
+
+        $lectureSession = CourseLectureSession::create([
+            'course_id' => $course->id,
+            'session_id' => $session->id,
+            'lecture_date' => $validated['lecture_date'],
+            'is_virtual' => true,
+            'topic' => $validated['topic'],
+            'start_time' => $validated['start_time'],
+            'end_time' => $validated['end_time'],
+            'meeting_url' => $meetData['meeting_url'],
+            'google_event_id' => $meetData['google_event_id'] ?? null,
+            'meet_space_name' => $meetData['meet_space_name'] ?? null,
+            'department_ids' => $deptIds,
+            'department_names' => $deptNames,
+            'notes' => $validated['notes'] ?? null,
+            'recorded_by' => $user->id,
+        ]);
+
+        // Schedule automatic Google Meet attendance sync 30 minutes after class ends
+        $endDateTime = \Carbon\Carbon::parse("{$validated['lecture_date']} {$validated['end_time']}")->addMinutes(30);
+        if ($endDateTime->isFuture()) {
+            SyncGoogleMeetAttendanceJob::dispatch($lectureSession->id)->delay($endDateTime);
+        }
+
+        return back()->with('success', "Virtual class scheduled! Google Meet room created: {$lectureSession->meeting_url}");
+    }
+
+    /**
+     * Sync participants from Google Meet REST API v2 for a virtual class.
+     */
+    public function syncVirtualAttendance(Course $course, CourseLectureSession $lectureSession, GoogleMeetService $googleMeetService)
+    {
+        $user = auth()->user();
+        $this->authorizeCourseAccess($course, $user);
+
+        if ($lectureSession->course_id !== $course->id || ! $lectureSession->is_virtual) {
+            abort(404);
+        }
+
+        try {
+            $result = $googleMeetService->syncParticipants($lectureSession);
+
+            return back()->with($result['restricted'] ? 'warning' : 'success', $result['message']);
+        } catch (\Throwable $e) {
+            return back()->with('error', 'Failed to sync Google Meet attendance: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Return JSON attendee list for a virtual class session.
+     */
+    public function virtualAttendanceReport(Course $course, CourseLectureSession $lectureSession)
+    {
+        $user = auth()->user();
+        $this->authorizeCourseAccess($course, $user);
+
+        if ($lectureSession->course_id !== $course->id || ! $lectureSession->is_virtual) {
+            abort(404);
+        }
+
+        $attendees = VirtualClassAttendance::where('course_lecture_session_id', $lectureSession->id)
+            ->with(['student:id,user_id,matriculation_number,department_id', 'student.user:id,name,email', 'student.department:id,name'])
+            ->orderBy('joined_at', 'asc')
+            ->get()
+            ->map(fn ($a) => [
+                'id' => $a->id,
+                'student_name' => $a->student?->user?->name ?? $a->participant_name ?? 'Guest',
+                'matriculation_number' => $a->student?->matriculation_number ?? 'Unmatched',
+                'email' => $a->student?->user?->email ?? $a->participant_email ?? '—',
+                'department' => $a->student?->department?->name ?? '—',
+                'joined_at' => $a->joined_at?->format('M d, Y h:i A') ?? '—',
+                'left_at' => $a->left_at?->format('h:i A') ?? '—',
+                'duration_minutes' => $a->duration_minutes,
+                'source' => $a->source,
+            ])
+            ->values();
+
+        return response()->json([
+            'session' => [
+                'id' => $lectureSession->id,
+                'topic' => $lectureSession->topic ?: $course->title,
+                'lecture_date' => $lectureSession->lecture_date?->format('M d, Y'),
+                'meeting_url' => $lectureSession->meeting_url,
+                'attendance_synced_at' => $lectureSession->attendance_synced_at?->diffForHumans(),
+            ],
+            'attendees' => $attendees,
+        ]);
+    }
+
+    /**
+     * Export virtual class attendees as CSV.
+     */
+    public function exportVirtualAttendance(Course $course, CourseLectureSession $lectureSession)
+    {
+        $user = auth()->user();
+        $this->authorizeCourseAccess($course, $user);
+
+        if ($lectureSession->course_id !== $course->id || ! $lectureSession->is_virtual) {
+            abort(404);
+        }
+
+        $attendees = VirtualClassAttendance::where('course_lecture_session_id', $lectureSession->id)
+            ->with(['student.user', 'student.department'])
+            ->orderBy('joined_at', 'asc')
+            ->get();
+
+        $filename = "{$course->code}_virtual_attendance_" . ($lectureSession->lecture_date?->format('Y-m-d') ?? 'session') . '.csv';
+
+        return response()->streamDownload(function () use ($attendees) {
+            $handle = fopen('php://output', 'w');
+            fputcsv($handle, ['Student Name', 'Matric No.', 'Email', 'Department', 'Joined At', 'Left At', 'Duration (mins)', 'Source']);
+
+            foreach ($attendees as $a) {
+                fputcsv($handle, [
+                    $a->student?->user?->name ?? $a->participant_name ?? 'Guest',
+                    $a->student?->matriculation_number ?? 'Unmatched',
+                    $a->student?->user?->email ?? $a->participant_email ?? '',
+                    $a->student?->department?->name ?? '',
+                    $a->joined_at?->toDateTimeString() ?? '',
+                    $a->left_at?->toDateTimeString() ?? '',
+                    $a->duration_minutes ?? '',
+                    $a->source,
+                ]);
+            }
+
+            fclose($handle);
+        }, $filename, ['Content-Type' => 'text/csv']);
     }
 }

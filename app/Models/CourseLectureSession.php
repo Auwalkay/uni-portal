@@ -17,6 +17,8 @@ class CourseLectureSession extends Model
         'lecture_date' => 'date:Y-m-d',
         'department_ids' => 'array',
         'department_names' => 'array',
+        'is_virtual' => 'boolean',
+        'attendance_synced_at' => 'datetime',
     ];
 
     public function course(): BelongsTo
@@ -34,9 +36,37 @@ class CourseLectureSession extends Model
         return $this->hasMany(StudentCourseAttendance::class, 'course_lecture_session_id');
     }
 
+    public function virtualAttendances(): HasMany
+    {
+        return $this->hasMany(VirtualClassAttendance::class, 'course_lecture_session_id');
+    }
+
     public function recordedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');
+    }
+
+    /**
+     * Determine if this virtual lecture session is currently live (including 15-min grace buffer).
+     */
+    public function isLiveNow(): bool
+    {
+        if (! $this->lecture_date) {
+            return false;
+        }
+
+        $dateStr = $this->lecture_date instanceof \Carbon\CarbonInterface
+            ? $this->lecture_date->format('Y-m-d')
+            : substr((string) $this->lecture_date, 0, 10);
+
+        if (! $this->start_time || ! $this->end_time) {
+            return $dateStr === now()->format('Y-m-d');
+        }
+
+        $start = \Carbon\Carbon::parse("{$dateStr} {$this->start_time}")->subMinutes(15);
+        $end = \Carbon\Carbon::parse("{$dateStr} {$this->end_time}")->addMinutes(15);
+
+        return now()->between($start, $end);
     }
 
     /**
